@@ -1,24 +1,24 @@
 package noonewastaken.klock
 
-import kotlinx.coroutines.runBlocking
-
 import com.github.ajalt.clikt.core.*
 
 import noonewastaken.klock.io.init
 import noonewastaken.klock.io.doctor
 import noonewastaken.klock.models.Entry
 
+import noonewastaken.klock.ANSI.*
 import noonewastaken.klock.screens.*
 
 import dev.tamboui.terminal.*
 import dev.tamboui.layout.*
+import noonewastaken.klock.io.readConfig
+import noonewastaken.klock.io.vaultFile
 
-//import dev.tamboui.css.engine.StyleEngine
-//import java.io.File
-
-enum class Screen { LIST, ADD, EDIT }
+enum class Screen { SETUP_MASTER_PASSWORD, AUTH, LIST, ADD, EDIT }
 
 sealed class ScreenResult {
+    object SetupSuccess : ScreenResult()
+    object UnlockSuccess : ScreenResult()
     object None : ScreenResult()
     object GoToList : ScreenResult()
     object GoToAdd : ScreenResult()
@@ -29,36 +29,42 @@ sealed class ScreenResult {
 }
 
 class PasswordKeysApp(private val controller: VaultController) {
-//    private val styleEngine = StyleEngine.create()
-
     private var running = true
+    private var lastActivityAt = System.currentTimeMillis()
+
     private var lastCtrlC = 0L
-    private var currentScreen = Screen.LIST
+    private var currentScreen = determineStartScreen()
 
     private val listScreen = ListScreen(controller)
     private val addScreen = AddScreen(controller)
     private val editScreen = EditScreen(controller)
-//    private val historyScreen = HistoryScreen(controller)
+    private val authScreen = AuthScreen(controller)
+    private val setupScreen = SetupScreen(controller)
+
+    private fun determineStartScreen(): Screen {
+        return if (!vaultFile.exists()) Screen.SETUP_MASTER_PASSWORD
+        else Screen.AUTH
+    }
 
     fun run() {
-//        styleEngine.loadStylesheet("dark", File("/themes/dark.tcss").readText())
-//        styleEngine.loadStylesheet("light", File("/themes/light.tcss").readText())
-//        styleEngine.setActiveStylesheet("light")
-
         BackendFactory.create().use { backend ->
             backend.enableRawMode()
             backend.enterAlternateScreen()
             backend.hideCursor()
 
             val terminal = Terminal(backend)
-//            val panelStyle = styleEngine.resolve(panelStyleable)
 
             backend.onResize { terminal.draw(::ui) }
             terminal.draw(::ui)
 
             while (running) {
                 val c = backend.read(100)
-                if (c == -1 || c == -2) continue
+                if (c == -1) continue
+                if (c == -2) {
+                    checkAutoLock()
+                    terminal.draw(::ui)
+                    continue
+                }
                 if (handleInput(c, backend)) terminal.draw(::ui)
             }
 
@@ -66,7 +72,20 @@ class PasswordKeysApp(private val controller: VaultController) {
         }
     }
 
+    private fun checkAutoLock() {
+        if (currentScreen == Screen.AUTH || currentScreen == Screen.SETUP_MASTER_PASSWORD) return
+
+        val config = readConfig()
+
+        val timeoutMs = config.autoLockMinutes * 60_000L
+        if (System.currentTimeMillis() - lastActivityAt >= timeoutMs) {
+            controller.lock()
+            currentScreen = Screen.AUTH
+        }
+    }
+
     private fun handleInput(c: Int, backend: Backend): Boolean {
+        lastActivityAt = System.currentTimeMillis()
         if (c == 3) { // Ctrl+C
             val now = System.currentTimeMillis()
             if (now - lastCtrlC < 1000) { // second Ctrl+C within 1 second
@@ -81,12 +100,18 @@ class PasswordKeysApp(private val controller: VaultController) {
             Screen.LIST -> listScreen.handleInput(c, backend)
             Screen.ADD -> addScreen.handleInput(c, backend)
             Screen.EDIT -> editScreen.handleInput(c, backend)
+            Screen.AUTH -> authScreen.handleInput(c, backend)
+            Screen.SETUP_MASTER_PASSWORD -> setupScreen.handleInput(c, backend)
         }
 
         when (result) {
+            is ScreenResult.SetupSuccess -> currentScreen = Screen.LIST
+            is ScreenResult.UnlockSuccess -> currentScreen = Screen.LIST
+
             is ScreenResult.GoToList -> {
                 currentScreen = Screen.LIST
                 addScreen.reset()
+                editScreen.reset()
             }
 
             is ScreenResult.GoToAdd -> {
@@ -96,19 +121,26 @@ class PasswordKeysApp(private val controller: VaultController) {
 
             is ScreenResult.GoToEdit -> {
                 currentScreen = Screen.EDIT
+                editScreen.reset()
                 editScreen.loadEntry(result.entryId)
             }
 
             is ScreenResult.SaveEntry -> {
-                controller.addEntry(result.entry)
-                currentScreen = Screen.LIST
-                addScreen.reset()
+                if (controller.addEntry(result.entry)) {
+                    currentScreen = Screen.LIST
+                    addScreen.reset()
+                } else {
+                    addScreen.showError("Couldn't save entry — check disk space/permissions and retry.")
+                }
             }
 
             is ScreenResult.EditEntry -> {
-                controller.editEntry(result.id, result.entry)
-                currentScreen = Screen.LIST
-                editScreen.reset()
+                if (controller.editEntry(result.id, result.entry)) {
+                    currentScreen = Screen.LIST
+                    editScreen.reset()
+                } else {
+                    editScreen.showError("Couldn't save changes — check disk space/permissions and retry.")
+                }
             }
 
             is ScreenResult.DeleteEntry -> {
@@ -147,6 +179,9 @@ class PasswordKeysApp(private val controller: VaultController) {
                 editScreen.render(frame, layout[1])
                 renderFooter(frame, layout[2], EditScreenFooter)
             }
+
+            Screen.SETUP_MASTER_PASSWORD -> setupScreen.render(frame, layout[1])
+            Screen.AUTH -> authScreen.render(frame, layout[1])
         }
     }
 }
@@ -156,11 +191,17 @@ class Klock : CliktCommand() {
 
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
-            runBlocking {
-                val controller = VaultController()
-                controller.load()
-                PasswordKeysApp(controller).run() // tui runner
+            val controller = VaultController()
+
+            if (!controller.verifyStartupDotDirectory()) {
+                println()
+                println("${brightRed("[✗]")} ${bold("klock is not set up correctly.")}")
+                println("    Run ${underline("klock doctor")} to see what's wrong, then ${underline("klock init")} to fix it.")
+                println(dim("    (the vault won't open until setup is healthy)"))
+                println()
+                return
             }
+            PasswordKeysApp(controller).run()
         }
 
     }

@@ -40,3 +40,8 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Claude Code (local-only working files) ###
+CLAUDE.md
+CLAUDE.local.md
+.claude/

@@ -19,6 +19,19 @@ data class Entry(
 data class Vault(val entries: List<Entry> = listOf<Entry>())
 
 @Serializable
+data class VaultHeader(
+    val version: Int,
+    val kdfMemoryPowOfTwo: Int,// KB
+    val kdfIterations: Int,
+    val kdfParallelism: Int,
+    val salt: String,          // base64-encoded
+    val nonce: String,         // base64-encoded
+    val ciphertext: String     // base64-encoded
+)
+
+typealias HistoryHeader = VaultHeader
+
+@Serializable
 enum class CopyableFields {
     @SerialName("username")
     USERNAME,

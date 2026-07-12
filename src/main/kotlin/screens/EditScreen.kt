@@ -3,8 +3,10 @@ package noonewastaken.klock.screens
 import dev.tamboui.terminal.*
 import dev.tamboui.layout.*
 import dev.tamboui.style.*
+import dev.tamboui.text.*
 import dev.tamboui.widgets.block.*
 import dev.tamboui.widgets.input.*
+import dev.tamboui.widgets.paragraph.Paragraph
 
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -12,6 +14,7 @@ import kotlinx.datetime.toLocalDateTime
 
 import noonewastaken.klock.ScreenResult
 import noonewastaken.klock.VaultController
+import noonewastaken.klock.io.generatePassword
 import noonewastaken.klock.models.Entry
 
 class EditScreen(private val controller: VaultController) {
@@ -26,6 +29,11 @@ class EditScreen(private val controller: VaultController) {
     private val remarksState = TextInputState()
 
     private var validationErrors = setOf<Field>()
+    private var errorMessage: String? = null
+    
+    fun showError(message: String) {
+        errorMessage = message
+    }
 
     private fun nextField() {
         val fields = Field.entries
@@ -78,6 +86,11 @@ class EditScreen(private val controller: VaultController) {
         renderTextInput(frame, fieldLayout[2], "Username", usernameState, Field.USERNAME)
         renderTextInput(frame, fieldLayout[3], "Password", passwordState, Field.PASSWORD)
         renderTextInput(frame, fieldLayout[4], "Remarks", remarksState, Field.REMARKS)
+
+        errorMessage?.let {
+            val line = Line.from(Span.raw(it).bold().red()).centered()
+            frame.renderWidget(Paragraph.builder().text(Text.from(line)).build(), fieldLayout[5])
+        }
     }
 
     private fun renderTextInput(frame: Frame, rect: Rect, label: String, state: TextInputState, field: Field) {
@@ -149,6 +162,15 @@ class EditScreen(private val controller: VaultController) {
 
         // Regular key press
         return when (c) {
+            // Ctrl+G — generate a strong password into the password field
+            7 -> {
+                passwordState.setText(generatePassword())
+                focusedField = Field.PASSWORD
+                validationErrors = validationErrors - Field.PASSWORD
+                errorMessage = null
+                true to ScreenResult.None
+            }
+
             127, 8 -> {
                 inputState.deleteBackward(); true to ScreenResult.None
             }
@@ -184,6 +206,7 @@ class EditScreen(private val controller: VaultController) {
                 if (c in 32..<127) {
                     inputState.insert(c.toChar())
                     validationErrors = validationErrors - focusedField
+                    errorMessage = null
                     true to ScreenResult.None
                 } else false to ScreenResult.None
             }
@@ -195,5 +218,7 @@ class EditScreen(private val controller: VaultController) {
         titleState.clear(); usernameState.clear()
         passwordState.clear(); remarksState.clear()
         focusedField = Field.TITLE
+        validationErrors = emptySet()
+        errorMessage = null
     }
 }

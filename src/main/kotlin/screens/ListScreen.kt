@@ -12,6 +12,7 @@ import dev.tamboui.widgets.paragraph.Paragraph
 import noonewastaken.klock.ScreenResult
 import noonewastaken.klock.VaultController
 import noonewastaken.klock.io.fuzzyMatch
+import noonewastaken.klock.models.CopyableFields
 import noonewastaken.klock.models.Entry
 
 import java.awt.Toolkit
@@ -29,6 +30,8 @@ class ListScreen(private val controller: VaultController) {
     private var passwordCopyTry = false
     private var passwordCopyStatus = false
     private var passwordCopyExpiresAt = 0L
+    private var copiedField: CopyableFields? = null
+    private var copyErrorMessage: String? = null
 
     fun render(
         frame: Frame,
@@ -45,11 +48,28 @@ class ListScreen(private val controller: VaultController) {
             searchActive -> renderSearch(frame, layout[2], searchState)
             deleteConfirmActive -> renderDeleteConfirm(frame, layout[2])
             passwordCopyTry -> {
-                if (passwordCopyStatus) renderFooter(frame, layout[2], PasswordCopiedFooter)
-                else renderFooter(frame, layout[2], PasswordCopyErrorFooter)
+                if (passwordCopyStatus) {
+                    val label = if (copiedField == CopyableFields.USERNAME) "Username" else "Password"
+                    renderFooter(
+                        frame,
+                        layout[2],
+                        Line.from(Span.raw("✓ $label copied to clipboard").bold().green()).centered()
+                    )
+                } else {
+                    val msg = copyErrorMessage ?: "Failed to copy to clipboard"
+                    renderFooter(
+                        frame,
+                        layout[2],
+                        Line.from(Span.raw("✗ $msg").bold().red()).centered()
+                    )
+                }
             }
 
-            else -> renderFooter(frame, layout[2], ListScreenFooter)
+            else -> renderFooter(
+                frame,
+                layout[2],
+                if (searchState.text().isNotEmpty()) ListScreenFooterActiveSearch else ListScreenFooter
+            )
         }
     }
 
@@ -113,12 +133,19 @@ class ListScreen(private val controller: VaultController) {
                     } // Up Arrow
 
                     66 -> {
-                        listState.selectNext(controller.entries().size); true to ScreenResult.None
+                        listState.selectNext(filteredEntities().size); true to ScreenResult.None
                     } // Down Arrow
 
                     else -> false to ScreenResult.None
                 }
             }
+
+            if (searchState.text().isNotEmpty()) {
+                searchState.clear()
+                listState.selectFirst()
+                return true to ScreenResult.None
+            }
+
             return false to ScreenResult.None
         }
 
@@ -130,38 +157,38 @@ class ListScreen(private val controller: VaultController) {
             'a'.code -> true to ScreenResult.GoToAdd
 
             'e'.code -> {
-                val id = controller.entries().getOrNull(listState.selected() ?: -1)?.id
+                val id = filteredEntities().getOrNull(listState.selected() ?: -1)?.id
                 if (id != null) true to ScreenResult.GoToEdit(id)
                 else true to ScreenResult.None
             }
 
             'c'.code -> {
-                try {
-                    val id = controller.entries().getOrNull(listState.selected() ?: -1)?.id
-                    if (id != null) {
-                        val password = StringSelection(controller.getPassword(id))
-                        Toolkit.getDefaultToolkit().systemClipboard.setContents(password, null)
-                    }
+                val id = filteredEntities().getOrNull(listState.selected() ?: -1)?.id
+                val field = controller.defaultCopyField()
+                copiedField = field
+                val value = if (id != null) controller.getCopyValue(id) else null
+                val label = if (field == CopyableFields.USERNAME) "username" else "password"
 
-                    passwordCopyTry = true
-                    passwordCopyStatus = true
-                } catch (e: Exception) {
-                    passwordCopyTry = true
+                if (value.isNullOrEmpty()) {
+                    copyErrorMessage = "No $label to copy"
                     passwordCopyStatus = false
+                } else {
+                    try {
+                        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(value), null)
+                        passwordCopyStatus = true
+                    } catch (e: Exception) {
+                        copyErrorMessage = "Failed to copy $label to clipboard"
+                        passwordCopyStatus = false
+                    }
                 }
 
+                passwordCopyTry = true
                 passwordCopyExpiresAt = System.currentTimeMillis() + 2000L
                 true to ScreenResult.None
             }
 
-//            'h'.code -> {
-//                val id = controller.entries().getOrNull(listState.selected() ?: -1)?.id
-//                if (id != null) true to ScreenResult.GoToHistory(id)
-//                else true to ScreenResult.None
-//            }
-
             'd'.code -> {
-                pendingDeleteId = controller.entries().getOrNull(listState.selected() ?: -1)?.id
+                pendingDeleteId = filteredEntities().getOrNull(listState.selected() ?: -1)?.id
                 if (pendingDeleteId != null) deleteConfirmActive = true
                 true to ScreenResult.None
             }
@@ -245,7 +272,7 @@ class ListScreen(private val controller: VaultController) {
             )
             .build()
 
-        if (!controller.isEmpty()) frame.renderStatefulWidget(
+        if (!filteredEntities().isEmpty()) frame.renderStatefulWidget(
             list,
             rect,
             listState

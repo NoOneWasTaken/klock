@@ -1,6 +1,8 @@
 package noonewastaken.klock.io
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.serialization.json.Json
 
 import noonewastaken.klock.ANSI.*
@@ -26,6 +28,16 @@ val themesFolder = File(dotFolder, "themes")
 
 val JSONOperator = Json { encodeDefaults = true }
 
+const val VAULT_FORMAT_VERSION = 1
+
+private fun checkVersion(version: Int) {
+    if (version > VAULT_FORMAT_VERSION) {
+        throw IllegalStateException(
+            "Unsupported vault format version $version (this build supports up to $VAULT_FORMAT_VERSION)"
+        )
+    }
+}
+
 // ################### Core ###################
 fun init() {
     println(underline(bold("Initializing Password Vault!")))
@@ -35,38 +47,26 @@ fun init() {
         if (dotFolder.exists()) println("${green("[.klock]")} Directory found...")
         else {
             println("${cyan("[.klock]")} Creating directory...")
-            dotFolder.mkdir()
+            // mkdir() returns false (rather than throwing) if creation fails — must check it.
+            if (!dotFolder.mkdir()) {
+                println(red("[ERROR] Failed to create .klock directory")); return
+            }
         }
     } catch (e: Exception) {
         println(red("[ERROR] Failed to create .klock directory: ${e.message}")); return
     }
 
-    // vault.klock
+    // history folder
     try {
-        if (vaultFile.exists()) println("${green("[.klock/vault.klock]")} Vault found...")
+        if (historyFolder.exists()) println("${green("[.klock/history]")} Directory found...")
         else {
-            println("${cyan("[.klock/vault.klock]")} Creating vault...")
-            vaultFile.writeText(JSONOperator.encodeToString(Vault()))
-        }
-    } catch (e: Exception) {
-        println(red("[ERROR] Failed to create vault: ${e.message}")); return
-    }
-
-    // history + history.klock
-    try {
-        if (!historyFolder.exists()) {
-            println("${cyan("[.klock/history]")} Creating directory and history log...")
-            historyFolder.mkdirs()
-            historyFile.writeText(JSONOperator.encodeToString(History()))
-        } else {
-            if (historyFile.exists()) println("${green("[.klock/history/history.klock]")} History found...")
-            else {
-                println("${cyan("[.klock/history/history.klock]")} Creating history log...")
-                historyFile.writeText(JSONOperator.encodeToString(History()))
+            println("${cyan("[.klock/history]")} Creating directory...")
+            if (!historyFolder.mkdirs()) {
+                println(red("[ERROR] Failed to create history directory")); return
             }
         }
     } catch (e: Exception) {
-        println(red("[ERROR] Failed to create history: ${e.message}")); return
+        println(red("[ERROR] Failed to create history directory: ${e.message}")); return
     }
 
     // config.json
@@ -85,13 +85,20 @@ fun init() {
         if (themesFolder.exists()) println("${green("[.klock/themes]")} Directory found...")
         else {
             println("${cyan("[.klock/themes]")} Creating directory...")
-            themesFolder.mkdirs()
+            if (!themesFolder.mkdirs()) {
+                println(red("[ERROR] Failed to create themes directory")); return
+            }
         }
     } catch (e: Exception) {
         println(red("[ERROR] Failed to create themes directory: ${e.message}")); return
     }
 
-    println(bold(green("Initialization complete! Run ${underline("klock")} in a new terminal session.")))
+    println()
+    if (vaultFile.exists()) {
+        println(bold(green("Setup complete! Run ${underline("klock")} to unlock your vault.")))
+    } else {
+        println(bold(green("Setup complete! Run ${underline("klock")} to create your master password.")))
+    }
 }
 
 fun doctor() {
@@ -109,15 +116,14 @@ fun doctor() {
     // vault.klock
     if (vaultFile.exists()) {
         try {
-            JSONOperator.decodeFromString<Vault>(vaultFile.readText())
+            JSONOperator.decodeFromString<VaultHeader>(vaultFile.readText())
             println("${green("[✓]")} vault.klock found and valid")
         } catch (e: Exception) {
             println("${red("[✗]")} vault.klock is corrupted: ${e.message}")
             allGood = false
         }
     } else {
-        println("${red("[✗]")} vault.klock missing — run ${underline("klock init")}")
-        allGood = false
+        println("${yellow("[!]")} vault.klock not created yet — run ${underline("klock")} to set up your master password")
     }
 
     // history folder
@@ -131,15 +137,14 @@ fun doctor() {
     // history.klock
     if (historyFile.exists()) {
         try {
-            JSONOperator.decodeFromString<History>(historyFile.readText())
+            JSONOperator.decodeFromString<VaultHeader>(historyFile.readText())
             println("${green("[✓]")} history.klock found and valid")
         } catch (e: Exception) {
             println("${red("[✗]")} history.klock is corrupted: ${e.message}")
             allGood = false
         }
     } else {
-        println("${red("[✗]")} history.klock missing — run ${underline("klock init")}")
-        allGood = false
+        println("${yellow("[!]")} history.klock not created yet")
     }
 
     // config.json
@@ -173,39 +178,149 @@ fun doctor() {
     else println(bold(red("Some checks failed. Run ${underline("klock init")} to fix.")))
 }
 
+fun verifyDotDirectory(): Boolean =
+    dotFolder.isDirectory &&
+            historyFolder.isDirectory &&
+            configFile.isFile
+
 // ################### Helpers ###################
-fun readVault(): Vault = JSONOperator.decodeFromString(vaultFile.readText())
-fun writeVault(vault: Vault) {
-    val encodedVault = JSONOperator.encodeToString(vault)
-    vaultFile.writeText(encodedVault)
+fun readHeader(): VaultHeader = JSONOperator.decodeFromString(vaultFile.readText())
+
+fun readConfig(): Config = JSONOperator.decodeFromString(configFile.readText())
+
+private fun atomicWrite(target: File, content: String) {
+    val tmp = File(target.parentFile, "${target.name}.tmp")
+    tmp.writeText(content)
+    Files.move(
+        tmp.toPath(),
+        target.toPath(),
+        StandardCopyOption.ATOMIC_MOVE,
+        StandardCopyOption.REPLACE_EXISTING
+    )
 }
 
-fun readHistory(id: String): List<HistoryEntry> {
-    val history = JSONOperator.decodeFromString<History>(historyFile.readText())
-    return history.entries.filter { it.id == id }
-}
-
-fun addHistoryEntry(entry: HistoryEntry) {
-    val history = JSONOperator.decodeFromString<History>(historyFile.readText())
+fun addHistoryEntry(entry: HistoryEntry, key: ByteArray, salt: ByteArray) {
+    val history = if (historyFile.exists()) {
+        loadEncryptedHistory(key)
+    } else {
+        History(entries = emptyList())
+    }
     val updated = history.copy(entries = history.entries + entry)
-    historyFile.writeText(JSONOperator.encodeToString(updated))
+    saveEncryptedHistory(updated, key, salt)
 }
 
 // ################### CRUD ###################
-fun addEntryToVault(entry: Entry) {
-    val vault = readVault()
+fun addEntryToVault(entry: Entry, key: ByteArray) {
+    val vault = loadEncryptedVaultWithKey(key)
     val updated = vault.copy(entries = vault.entries + entry)
-    writeVault(updated)
+    saveEncryptedVaultWithKey(updated, key)
 }
 
-fun editEntryOnVault(id: String, updated: Entry) {
-    val vault = readVault()
-    val entries = vault.entries.map { if (it.id == id) updated else it }
-    writeVault(vault.copy(entries = entries))
+fun editEntryOnVault(id: String, updatedEntry: Entry, key: ByteArray) {
+    val vault = loadEncryptedVaultWithKey(key)
+    val entries = vault.entries.map { if (it.id == id) updatedEntry else it }
+    saveEncryptedVaultWithKey(vault.copy(entries = entries), key)
 }
 
-fun deleteEntryFromVault(id: String) {
-    val vault = readVault()
+fun deleteEntryFromVault(id: String, key: ByteArray) {
+    val vault = loadEncryptedVaultWithKey(key)
     val entries = vault.entries.filter { it.id != id }
-    writeVault(vault.copy(entries = entries))
+    saveEncryptedVaultWithKey(vault.copy(entries = entries), key)
+}
+
+// ################### ENCRYPTION ###################
+
+class VaultSecrets(val key: ByteArray, val salt: ByteArray)
+
+fun saveEncryptedVault(vault: Vault, masterPassword: CharArray): VaultSecrets {
+    val serializedVaultByteArray = JSONOperator.encodeToString(vault).toByteArray()
+    val salt = generateSalt()
+    val nonce = generateNonce()
+    val key =
+        deriveKey(masterPassword, salt, Argon2Config.POW_OF_TWO, Argon2Config.ITERATIONS, Argon2Config.PARALLELISM)
+    val encryptedVault = encrypt(serializedVaultByteArray, key, nonce)
+
+    val header = VaultHeader(
+        version = VAULT_FORMAT_VERSION,
+        kdfMemoryPowOfTwo = Argon2Config.POW_OF_TWO,
+        kdfIterations = Argon2Config.ITERATIONS,
+        kdfParallelism = Argon2Config.PARALLELISM,
+        salt = encodeBase64(salt),
+        nonce = encodeBase64(nonce),
+        ciphertext = encodeBase64(encryptedVault)
+    )
+
+    val encodedVaultHeader = JSONOperator.encodeToString(header)
+    atomicWrite(vaultFile, encodedVaultHeader)
+
+    return VaultSecrets(key, salt)
+}
+
+fun saveEncryptedVaultWithKey(vault: Vault, key: ByteArray) {
+    val header = readHeader()
+
+    val serializedVaultByteArray = JSONOperator.encodeToString(vault).toByteArray()
+    val nonce = generateNonce()
+    val encryptedVault = encrypt(serializedVaultByteArray, key, nonce)
+
+    val updatedHeader = header.copy(
+        nonce = encodeBase64(nonce),
+        ciphertext = encodeBase64(encryptedVault)
+    )
+
+    atomicWrite(vaultFile, JSONOperator.encodeToString(updatedHeader))
+}
+
+fun loadEncryptedVault(masterPassword: CharArray): Vault {
+    val header: VaultHeader = JSONOperator.decodeFromString(vaultFile.readText())
+    checkVersion(header.version)
+    val salt = decodeBase64(header.salt)
+    val nonce = decodeBase64(header.nonce)
+    val ciphertext = decodeBase64(header.ciphertext)
+    val key = deriveKey(masterPassword, salt, header.kdfMemoryPowOfTwo, header.kdfIterations, header.kdfParallelism)
+    val decryptedVaultByteArray = decrypt(ciphertext, key, nonce)
+    val json = decryptedVaultByteArray.decodeToString()
+    return JSONOperator.decodeFromString(json)
+}
+
+fun loadEncryptedVaultWithKey(key: ByteArray, header: VaultHeader = readHeader()): Vault {
+    checkVersion(header.version)
+    val nonce = decodeBase64(header.nonce)
+    val ciphertext = decodeBase64(header.ciphertext)
+    val decrypted = decrypt(ciphertext, key, nonce)
+    return JSONOperator.decodeFromString(decrypted.decodeToString())
+}
+
+fun saveEncryptedHistory(history: History, key: ByteArray, salt: ByteArray) {
+    val serialized = JSONOperator.encodeToString(history).toByteArray()
+    val nonce = generateNonce()
+    val encrypted = encrypt(serialized, key, nonce)
+
+    val header = if (historyFile.exists()) {
+        val existing: HistoryHeader = JSONOperator.decodeFromString(historyFile.readText())
+        existing.copy(
+            nonce = encodeBase64(nonce),
+            ciphertext = encodeBase64(encrypted)
+        )
+    } else {
+        HistoryHeader(
+            version = VAULT_FORMAT_VERSION,
+            kdfMemoryPowOfTwo = Argon2Config.POW_OF_TWO,
+            kdfIterations = Argon2Config.ITERATIONS,
+            kdfParallelism = Argon2Config.PARALLELISM,
+            salt = encodeBase64(salt),
+            nonce = encodeBase64(nonce),
+            ciphertext = encodeBase64(encrypted)
+        )
+    }
+    atomicWrite(historyFile, JSONOperator.encodeToString(header))
+}
+
+fun loadEncryptedHistory(key: ByteArray): History {
+    val header: HistoryHeader = JSONOperator.decodeFromString(historyFile.readText())
+    checkVersion(header.version)
+    val nonce = decodeBase64(header.nonce)
+    val ciphertext = decodeBase64(header.ciphertext)
+    val decrypted = decrypt(ciphertext, key, nonce)
+    return JSONOperator.decodeFromString(decrypted.decodeToString())
 }

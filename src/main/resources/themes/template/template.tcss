@@ -1,0 +1,90 @@
+/* template.tcss - Klock Custom Theme Template
+   Copy this file, rename it, and customize the variables below.
+   Place your theme in ~/.klock/themes/<yourtheme>.tcss
+   Then set "theme": "<yourtheme>" in ~/.klock/config.json
+*/
+
+/* ── Color Variables ─────────────────────────────────────── */
+/* Named colors: black, red, green, yellow, blue, magenta,   */
+/* cyan, white, gray, dark-gray                               */
+/* Bright variants: bright-red, bright-green, bright-yellow, */
+/* bright-blue, bright-magenta, bright-cyan, bright-white    */
+/* Hex colors also supported: #ff5500                         */
+
+$bg-primary:      black;       /* main background */
+$fg-primary:      white;       /* main text color */
+$accent:          cyan;        /* primary accent — borders, highlights */
+$border-default:  dark-gray;   /* unfocused border color */
+$border-focused:  cyan;        /* focused border color */
+$highlight-bg:    blue;        /* selected list item background */
+$highlight-fg:    white;       /* selected list item text */
+$warning:         yellow;      /* warning messages */
+$error:           red;         /* error messages */
+$success:         green;       /* success messages */
+$muted:           gray;        /* secondary/hint text */
+
+/* ── Base Styles ─────────────────────────────────────────── */
+
+* {
+    color: $fg-primary;
+    background: $bg-primary;
+}
+
+/* ── Panels ──────────────────────────────────────────────── */
+
+Panel {
+    border-type: rounded;      /* plain | rounded | double | thick */
+    border-color: $border-default;
+}
+
+Panel:focus {
+    border-color: $border-focused;
+    border-type: double;
+}
+
+/* ── List Items ──────────────────────────────────────────── */
+
+ListElement-item {
+    color: $fg-primary;
+}
+
+ListElement-item:selected {
+    background: $highlight-bg;
+    color: $highlight-fg;
+    text-style: bold;
+}
+
+/* ── Utility Classes ─────────────────────────────────────── */
+/* Apply these in code with .addClass("name")                 */
+
+.header {
+    color: $accent;
+    text-style: bold;
+}
+
+.footer {
+    border-color: $border-default;
+}
+
+.muted {
+    color: $muted;
+    text-style: dim;
+}
+
+.primary {
+    color: $accent;
+    text-style: bold;
+}
+
+.danger {
+    color: $error;
+    text-style: bold;
+}
+
+.success {
+    color: $success;
+}
+
+.warning {
+    color: $warning;
+}

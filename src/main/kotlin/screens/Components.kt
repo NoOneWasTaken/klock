@@ -79,24 +79,27 @@ fun renderDeleteConfirm(frame: Frame, rect: Rect) {
     frame.renderWidget(paragraph, rect)
 }
 
-val PasswordCopiedFooter: Line = Line.from(
-    Span.raw("✓ Password copied to clipboard").bold().green()
-).centered()
-
-val PasswordCopyErrorFooter: Line = Line.from(
-    Span.raw("✗ Failed to copy password to clipboard").bold().red()
-).centered()
-
-val ListScreenFooter: Line = Line.from(
-    Span.raw("↑↓").bold().yellow(), Span.raw(" Navigate  ").dim(),
-    Span.raw("a").bold().yellow(), Span.raw(" Add  ").dim(),
-    Span.raw("e").bold().yellow(), Span.raw(" Edit  ").dim(),
-    Span.raw("d").bold().yellow(), Span.raw(" Delete  ").dim(),
-    Span.raw("c").bold().yellow(), Span.raw(" Copy Password  ").dim(),
-    Span.raw("/").bold().yellow(), Span.raw(" Search  ").dim(),
-    Span.raw("t").bold().yellow(), Span.raw(" Themes  ").dim(),
-    Span.raw("ctrl + c").bold().yellow(), Span.raw(" Quit (Press twice)").dim(),
+private fun baseFooterSpans(searchIndicatorColor: Color): List<Span> = listOf(
+    Span.raw("↑↓").bold().yellow(),
+    Span.raw(" Navigate  ").dim(),
+    Span.raw("a").bold().yellow(),
+    Span.raw(" Add  ").dim(),
+    Span.raw("e").bold().yellow(),
+    Span.raw(" Edit  ").dim(),
+    Span.raw("d").bold().yellow(),
+    Span.raw(" Delete  ").dim(),
+    Span.raw("c").bold().yellow(),
+    Span.raw(" Copy Password  ").dim(),
+    Span.raw("/").fg(searchIndicatorColor).bold(),
+    Span.raw(" Search ${if (searchIndicatorColor == Color.GREEN) "(esc to clear)" else ""} ").fg(searchIndicatorColor)
+        .dim(),
+//    Span.raw("t").bold().yellow(), Span.raw(" Themes  ").dim(),
+    Span.raw("ctrl + c").bold().yellow(),
+    Span.raw(" Quit (Press twice)").dim(),
 )
+
+val ListScreenFooter: Line = Line.from(*baseFooterSpans(Color.YELLOW).toTypedArray())
+val ListScreenFooterActiveSearch: Line = Line.from(*baseFooterSpans(Color.GREEN).toTypedArray())
 
 val AddScreenFooter: Line = Line.from(
     Span.raw("↑↓").bold().yellow(), Span.raw(" Navigate  ").dim(),
