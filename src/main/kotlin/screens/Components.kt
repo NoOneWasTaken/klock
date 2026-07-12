@@ -1,0 +1,113 @@
+package noonewastaken.klock.screens
+
+import dev.tamboui.layout.*
+import dev.tamboui.style.*
+import dev.tamboui.text.*
+import dev.tamboui.widgets.block.*
+import dev.tamboui.terminal.Frame
+import dev.tamboui.widgets.paragraph.Paragraph
+
+fun centeredRect(area: Rect, width: Int, height: Int): Rect {
+    val w = minOf(width, area.size().width())
+    val h = minOf(height, area.size().height())
+    val x = area.position().x() + (area.size().width() - w) / 2
+    val y = area.position().y() + (area.size().height() - h) / 2
+    return Rect.of(Position(x, y), Size(w, h))
+}
+
+
+fun renderHeader(frame: Frame, rect: Rect) {
+    val ascii = """
+              _  ___     ___   ____ _  __
+             | |/ / |   / _ \ / ___| |/ /
+             | ' /| |  | | | | |   | ' / 
+             | . \| |__| |_| | |___| . \ 
+             |_|\_\_____\___/ \____|_|\_\
+        """.trimIndent()
+
+    val lines = ascii.lines().map {
+        Line.from(Span.raw(it).cyan().bold()).centered()
+    }
+
+    val headerParagraph = Paragraph.builder()
+        .text(
+            Text.from(
+                *lines.toTypedArray(),
+                Line.from(Span.raw("Password Manager").dim()).centered().underlined()
+            )
+        )
+        .alignment(Alignment.CENTER)
+        .build()
+
+
+    frame.renderWidget(headerParagraph, rect)
+}
+
+fun renderFooter(frame: Frame, rect: Rect, helpLine: Line) {
+    val footerParagraph = Paragraph.builder()
+        .text(Text.from(helpLine))
+        .block(
+            Block.builder()
+                .borders(Borders.ALL)
+                .borderType(BorderType.ROUNDED)
+                .borderStyle(Style.EMPTY.fg(Color.DARK_GRAY))
+                .build()
+        )
+        .build()
+
+    frame.renderWidget(footerParagraph, rect)
+}
+
+fun renderDeleteConfirm(frame: Frame, rect: Rect) {
+    val line = Line.from(
+        Span.raw("Delete this entry?  ").bold().red(),
+        Span.raw("y").bold().yellow(), Span.raw(" Yes  ").dim(),
+        Span.raw("n").bold().yellow(), Span.raw(" / Esc  No").dim(),
+    ).centered()
+
+    val paragraph = Paragraph.builder()
+        .text(Text.from(line))
+        .block(
+            Block.builder()
+                .borders(Borders.ALL)
+                .borderType(BorderType.ROUNDED)
+                .borderStyle(Style.EMPTY.fg(Color.RED))
+                .build()
+        )
+        .build()
+
+    frame.renderWidget(paragraph, rect)
+}
+
+val PasswordCopiedFooter: Line = Line.from(
+    Span.raw("✓ Password copied to clipboard").bold().green()
+).centered()
+
+val PasswordCopyErrorFooter: Line = Line.from(
+    Span.raw("✗ Failed to copy password to clipboard").bold().red()
+).centered()
+
+val ListScreenFooter: Line = Line.from(
+    Span.raw("↑↓").bold().yellow(), Span.raw(" Navigate  ").dim(),
+    Span.raw("a").bold().yellow(), Span.raw(" Add  ").dim(),
+    Span.raw("e").bold().yellow(), Span.raw(" Edit  ").dim(),
+    Span.raw("d").bold().yellow(), Span.raw(" Delete  ").dim(),
+    Span.raw("c").bold().yellow(), Span.raw(" Copy Password  ").dim(),
+    Span.raw("/").bold().yellow(), Span.raw(" Search  ").dim(),
+    Span.raw("t").bold().yellow(), Span.raw(" Themes  ").dim(),
+    Span.raw("ctrl + c").bold().yellow(), Span.raw(" Quit (Press twice)").dim(),
+)
+
+val AddScreenFooter: Line = Line.from(
+    Span.raw("↑↓").bold().yellow(), Span.raw(" Navigate  ").dim(),
+    Span.raw("ctrl+g").bold().yellow(), Span.raw(" Generate strong password  ").dim(),
+    Span.raw("enter").bold().yellow(), Span.raw(" Submit  ").dim(),
+    Span.raw("esc").bold().yellow(), Span.raw(" Discard  ").dim(),
+)
+
+val EditScreenFooter: Line = Line.from(
+    Span.raw("↑↓").bold().yellow(), Span.raw(" Navigate  ").dim(),
+    Span.raw("ctrl+g").bold().yellow(), Span.raw(" Generate strong password  ").dim(),
+    Span.raw("enter").bold().yellow(), Span.raw(" Submit  ").dim(),
+    Span.raw("esc").bold().yellow(), Span.raw(" Discard  ").dim(),
+)

@@ -1,0 +1,70 @@
+/* light.tcss - Klock Light Theme */
+
+$bg-primary: white;
+$fg-primary: black;
+$accent: blue;
+$border-default: gray;
+$border-focused: blue;
+$highlight-bg: cyan;
+$highlight-fg: black;
+$warning: yellow;
+$error: red;
+$success: green;
+$muted: dark-gray;
+
+* {
+    color: $fg-primary;
+    background: $bg-primary;
+}
+
+Panel {
+    border-type: rounded;
+    border-color: $border-default;
+}
+
+Panel:focus {
+    border-color: $border-focused;
+    border-type: double;
+}
+
+ListElement-item {
+    color: $fg-primary;
+}
+
+ListElement-item:selected {
+    background: $highlight-bg;
+    color: $highlight-fg;
+    text-style: bold;
+}
+
+.header {
+    color: $accent;
+    text-style: bold;
+}
+
+.footer {
+    border-color: $border-default;
+}
+
+.muted {
+    color: $muted;
+    text-style: dim;
+}
+
+.primary {
+    color: $accent;
+    text-style: bold;
+}
+
+.danger {
+    color: $error;
+    text-style: bold;
+}
+
+.success {
+    color: $success;
+}
+
+.warning {
+    color: $warning;
+}
