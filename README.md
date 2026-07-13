@@ -31,22 +31,22 @@ browser, no cloud.
 
 ## Features
 
-- 🔒 **Encrypted at rest** — the vault is encrypted with AES-256-GCM, using a key
+- **Encrypted at rest** — the vault is encrypted with AES-256-GCM, using a key
   derived from your master password via Argon2id. Saves are atomic, so a crash
   mid-write can't corrupt the vault.
-- 🖥️ **Terminal UI** built on [tamboui](https://tamboui.dev) — runs in any
+- **Terminal UI** built on [tamboui](https://tamboui.dev) — runs in any
   ANSI-capable terminal, no mouse required.
-- ✏️ **Full CRUD** — add, edit, and delete entries (title, username, password,
+- **Full CRUD** — add, edit, and delete entries (title, username, password,
   remarks, timestamps).
-- 🔍 **Fuzzy search** — press `/` and type to filter by title or username.
-- 📋 **Copy to clipboard** — press `c` to copy the entry's configured field
+- **Fuzzy search** — press `/` and type to filter by title or username.
+- **Copy to clipboard** — press `c` to copy the entry's configured field
   (password or username).
-- 🎲 **Password generator** — press `Ctrl+G` while adding or editing.
-- ⏱️ **Idle auto-lock** — the vault re-locks after a configurable period of
+- **Password generator** — press `Ctrl+G` while adding or editing.
+- **Idle auto-lock** — the vault re-locks after a configurable period of
   inactivity.
-- 🕘 **Change history** — when you change a password, the previous value is kept
+- **Change history** — when you change a password, the previous value is kept
   in an encrypted history log.
-- 🩺 **Diagnostics** — `klock doctor` checks that your setup is intact.
+- **Diagnostics** — `klock doctor` checks that your setup is intact.
 
 ## Quick start
 
@@ -70,7 +70,7 @@ Running `klock` with no arguments opens the interactive list screen.
 **List screen**
 
 | Key         | Action                          |
-| ----------- | ------------------------------- |
+|-------------|---------------------------------|
 | `↑` / `↓`   | Navigate entries                |
 | `a`         | Add a new entry                 |
 | `e`         | Edit the selected entry         |
@@ -82,7 +82,7 @@ Running `klock` with no arguments opens the interactive list screen.
 **Add / edit screen**
 
 | Key       | Action                     |
-| --------- | -------------------------- |
+|-----------|----------------------------|
 | `↑` / `↓` | Move between fields        |
 | `Ctrl+G`  | Generate a strong password |
 | `Enter`   | Save                       |
@@ -90,11 +90,11 @@ Running `klock` with no arguments opens the interactive list screen.
 
 **CLI**
 
-| Command        | Description                                  |
-| -------------- | -------------------------------------------- |
-| `klock`        | Launch the interactive UI (default)          |
-| `klock init`   | Scaffold `~/.klock` (config, history, themes)|
-| `klock doctor` | Validate the vault, history, and config      |
+| Command        | Description                                   |
+|----------------|-----------------------------------------------|
+| `klock`        | Launch the interactive UI (default)           |
+| `klock init`   | Scaffold `~/.klock` (config, history, themes) |
+| `klock doctor` | Validate the vault, history, and config       |
 
 ## Configuration
 
@@ -108,11 +108,11 @@ Running `klock` with no arguments opens the interactive list screen.
 }
 ```
 
-| Field              | Meaning                                                    |
-| ------------------ | ---------------------------------------------------------- |
+| Field              | Meaning                                                                                                          |
+|--------------------|------------------------------------------------------------------------------------------------------------------|
 | `theme`            | Theme name — see the [theming guide](src/main/resources/themes/template/THEMING.md) (rendering not wired up yet) |
-| `defaultCopyField` | Which field `c` copies — `password` or `username`          |
-| `autoLockMinutes`  | Idle minutes before the vault auto-locks                   |
+| `defaultCopyField` | Which field `c` copies — `password` or `username`                                                                |
+| `autoLockMinutes`  | Idle minutes before the vault auto-locks                                                                         |
 
 Everything lives under `~/.klock/`:
 
@@ -190,16 +190,17 @@ java --enable-native-access=ALL-UNNAMED -jar build/libs/klock-1.0.0-all.jar
 
 Planned, but not yet implemented:
 
-- 🎨 **Theme switching** — the `themes/` folder and `config.theme` field exist,
+- **Theme switching** — the `themes/` folder and `config.theme` field exist,
   along with a [theming guide](src/main/resources/themes/template/THEMING.md) and a
   [starter template](src/main/resources/themes/template/template.tcss); wiring
   `.tcss` stylesheets into the renderer is next.
-- 📥 **CSV import / export** — bulk-import entries when migrating from another
+- **CSV import / export** — bulk-import entries when migrating from another
   manager, and export the vault back out.
-- 🕘 **History browsing** — a screen to view an entry's past passwords (they're
+- **History browsing** — a screen to view an entry's past passwords (they're
   already recorded).
-- ⚙️ **In-app settings** — edit config from the UI instead of by hand.
-- ☁️ **Optional encrypted backup/sync**.
+- **Command Line Interation** — accessing passwords from command line itself using CLI commands
+- **In-app settings** — edit config from the UI instead of by hand.
+- **Optional encrypted backup/sync**
 
 ## Tech stack
 
