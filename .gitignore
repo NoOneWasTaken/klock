@@ -44,4 +44,5 @@ bin/
 ### Claude Code (local-only working files) ###
 CLAUDE.md
 CLAUDE.local.md
+TODO.md
 .claude/

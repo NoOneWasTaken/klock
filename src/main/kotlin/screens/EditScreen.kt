@@ -18,19 +18,20 @@ import noonewastaken.klock.io.generatePassword
 import noonewastaken.klock.models.Entry
 
 class EditScreen(private val controller: VaultController) {
-    enum class Field { TITLE, USERNAME, PASSWORD, REMARKS }
+    enum class Field { TITLE, URL, USERNAME, PASSWORD, REMARKS }
 
     private var existingEntry: Entry? = null
 
     private var focusedField = Field.TITLE
     private val titleState = TextInputState()
+    private val urlState = TextInputState()
     private val usernameState = TextInputState()
     private val passwordState = TextInputState()
     private val remarksState = TextInputState()
 
     private var validationErrors = setOf<Field>()
     private var errorMessage: String? = null
-    
+
     fun showError(message: String) {
         errorMessage = message
     }
@@ -59,7 +60,7 @@ class EditScreen(private val controller: VaultController) {
 
 
     fun render(frame: Frame, rect: Rect) {
-        val modalRect = centeredRect(rect, 60, 16)
+        val modalRect = centeredRect(rect, 60, 19)
 
         val outerBlock = Block.builder()
             .borders(Borders.ALL)
@@ -75,21 +76,23 @@ class EditScreen(private val controller: VaultController) {
             .constraints(
                 Constraint.length(1), // buffer   0
                 Constraint.length(3), // title    1
-                Constraint.length(3), // username 2
-                Constraint.length(3), // password 3
-                Constraint.length(3), // remarks  4
-                Constraint.length(1), // buffer   5
+                Constraint.length(3), // url      2
+                Constraint.length(3), // username 3
+                Constraint.length(3), // password 4
+                Constraint.length(3), // remarks  5
+                Constraint.length(1), // buffer   6
             )
             .split(innerBlockArea)
 
         renderTextInput(frame, fieldLayout[1], "Title", titleState, Field.TITLE)
-        renderTextInput(frame, fieldLayout[2], "Username", usernameState, Field.USERNAME)
-        renderTextInput(frame, fieldLayout[3], "Password", passwordState, Field.PASSWORD)
-        renderTextInput(frame, fieldLayout[4], "Remarks", remarksState, Field.REMARKS)
+        renderTextInput(frame, fieldLayout[2], "URL", urlState, Field.URL)
+        renderTextInput(frame, fieldLayout[3], "Username", usernameState, Field.USERNAME)
+        renderTextInput(frame, fieldLayout[4], "Password", passwordState, Field.PASSWORD)
+        renderTextInput(frame, fieldLayout[5], "Remarks", remarksState, Field.REMARKS)
 
         errorMessage?.let {
             val line = Line.from(Span.raw(it).bold().red()).centered()
-            frame.renderWidget(Paragraph.builder().text(Text.from(line)).build(), fieldLayout[5])
+            frame.renderWidget(Paragraph.builder().text(Text.from(line)).build(), fieldLayout[6])
         }
     }
 
@@ -123,6 +126,7 @@ class EditScreen(private val controller: VaultController) {
     fun handleInput(c: Int, backend: Backend): Pair<Boolean, ScreenResult> {
         val inputState = when (focusedField) {
             Field.TITLE -> titleState
+            Field.URL -> urlState
             Field.USERNAME -> usernameState
             Field.PASSWORD -> passwordState
             Field.REMARKS -> remarksState
@@ -191,6 +195,7 @@ class EditScreen(private val controller: VaultController) {
                     val entry = Entry(
                         id = original.id,
                         title = titleState.text(),
+                        url = urlState.text().ifBlank { null },
                         username = usernameState.text().ifBlank { null },
                         password = passwordState.text(),
                         remarks = remarksState.text(),
@@ -215,7 +220,7 @@ class EditScreen(private val controller: VaultController) {
 
     fun reset() {
         existingEntry = null
-        titleState.clear(); usernameState.clear()
+        titleState.clear(); usernameState.clear(); urlState.clear()
         passwordState.clear(); remarksState.clear()
         focusedField = Field.TITLE
         validationErrors = emptySet()

@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 data class Entry(
     val id: String = java.util.UUID.randomUUID().toString(),
     val title: String,
+    val url: String? = null,
     val username: String? = null,
     val password: String,
     val remarks: String,
