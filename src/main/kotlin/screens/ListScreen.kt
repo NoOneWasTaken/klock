@@ -10,15 +10,15 @@ import dev.tamboui.widgets.list.*
 import dev.tamboui.widgets.paragraph.Paragraph
 
 import noonewastaken.klock.ScreenResult
-import noonewastaken.klock.VaultController
+import noonewastaken.klock.controllers.VaultController
 import noonewastaken.klock.io.fuzzyMatch
-import noonewastaken.klock.models.CopyableFields
-import noonewastaken.klock.models.Entry
+import noonewastaken.klock.keymap.*
+import noonewastaken.klock.models.*
 
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
-class ListScreen(private val controller: VaultController) {
+class ListScreen(private val controller: VaultController, private val keymap: Keymap) {
     private val listState = ListState().apply { selectFirst() }
 
     private var searchActive = false
@@ -68,22 +68,25 @@ class ListScreen(private val controller: VaultController) {
             else -> renderFooter(
                 frame,
                 layout[2],
-                if (searchState.text().isNotEmpty()) ListScreenFooterActiveSearch else ListScreenFooter
+                if (searchState.text().isNotEmpty()) listScreenFooterActiveSearch(keymap)
+                else listScreenFooter(keymap)
             )
         }
     }
 
     fun handleInput(c: Int, backend: Backend): Pair<Boolean, ScreenResult> {
+        val key = readKey(c, backend)
+
         if (deleteConfirmActive) {
-            return when (c) {
-                'y'.code -> {
+            return when {
+                key is Key.Char && key.code == 'y'.code -> {
                     deleteConfirmActive = false
                     val id = pendingDeleteId!!
                     pendingDeleteId = null
                     true to ScreenResult.DeleteEntry(id)
                 }
 
-                'n'.code, 27 -> {
+                key is Key.Escape || (key is Key.Char && key.code == 'n'.code) -> {
                     deleteConfirmActive = false
                     pendingDeleteId = null
                     true to ScreenResult.None
@@ -93,30 +96,11 @@ class ListScreen(private val controller: VaultController) {
             }
         }
 
+        if (key is Key.Move) return handleMovement(key.movement)
+        if (key is Key.Ignored) return false to ScreenResult.None
+
         if (searchActive) {
-            if (c == 27) {
-                val next = backend.read(150)
-                if (next == 91 || next == 79) {
-                    return when (backend.read(150)) {
-                        65 -> {
-                            listState.selectPrevious(); true to ScreenResult.None
-                        } // Up Arrow
-
-                        66 -> {
-                            listState.selectNext(filteredEntities().size); true to ScreenResult.None
-                        }
-
-                        67 -> {
-                            searchState.moveCursorRight(); true to ScreenResult.None
-                        } // Right Arrow
-
-                        68 -> {
-                            searchState.moveCursorLeft(); true to ScreenResult.None
-                        } // Left Arrow
-
-                        else -> false to ScreenResult.None
-                    }
-                }
+            if (key is Key.Escape) {
                 searchActive = false
                 searchState.clear()
                 return true to ScreenResult.None
@@ -124,45 +108,30 @@ class ListScreen(private val controller: VaultController) {
             return handleSearchInput(c)
         }
 
-        if (c == 27) {
-            val next = backend.read(150)
-            if (next == 91 || next == 79) {
-                return when (backend.read(150)) {
-                    65 -> {
-                        listState.selectPrevious(); true to ScreenResult.None
-                    } // Up Arrow
-
-                    66 -> {
-                        listState.selectNext(filteredEntities().size); true to ScreenResult.None
-                    } // Down Arrow
-
-                    else -> false to ScreenResult.None
-                }
-            }
-
+        if (key is Key.Escape) {
             if (searchState.text().isNotEmpty()) {
                 searchState.clear()
                 listState.selectFirst()
                 return true to ScreenResult.None
             }
-
             return false to ScreenResult.None
         }
 
-        return when (c) {
-            '/'.code -> {
+        // For regular key presses
+        return when (keymap.resolveChar(c)) {
+            "search" -> {
                 searchActive = true; true to ScreenResult.None
             }
 
-            'a'.code -> true to ScreenResult.GoToAdd
+            "addEntry" -> true to ScreenResult.GoToAdd
 
-            'e'.code -> {
+            "editEntry" -> {
                 val id = filteredEntities().getOrNull(listState.selected() ?: -1)?.id
                 if (id != null) true to ScreenResult.GoToEdit(id)
                 else true to ScreenResult.None
             }
 
-            'c'.code -> {
+            "copyPassword" -> {
                 val id = filteredEntities().getOrNull(listState.selected() ?: -1)?.id
                 val field = controller.defaultCopyField()
                 copiedField = field
@@ -176,7 +145,7 @@ class ListScreen(private val controller: VaultController) {
                     try {
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(value), null)
                         passwordCopyStatus = true
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         copyErrorMessage = "Failed to copy $label to clipboard"
                         passwordCopyStatus = false
                     }
@@ -187,13 +156,35 @@ class ListScreen(private val controller: VaultController) {
                 true to ScreenResult.None
             }
 
-            'd'.code -> {
+            "deleteEntry" -> {
                 pendingDeleteId = filteredEntities().getOrNull(listState.selected() ?: -1)?.id
                 if (pendingDeleteId != null) deleteConfirmActive = true
                 true to ScreenResult.None
             }
 
             else -> false to ScreenResult.None
+        }
+    }
+
+    private fun handleMovement(movement: Movement): Pair<Boolean, ScreenResult> = when (movement) {
+        Movement.UP, Movement.PREV_FIELD -> {
+            listState.selectPrevious(); true to ScreenResult.None
+        }
+
+        Movement.DOWN, Movement.NEXT_FIELD -> {
+            listState.selectNext(filteredEntities().size); true to ScreenResult.None
+        }
+
+        Movement.LEFT -> {
+            if (searchActive) {
+                searchState.moveCursorLeft(); true to ScreenResult.None
+            } else false to ScreenResult.None
+        }
+
+        Movement.RIGHT -> {
+            if (searchActive) {
+                searchState.moveCursorRight(); true to ScreenResult.None
+            } else false to ScreenResult.None
         }
     }
 

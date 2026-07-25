@@ -45,7 +45,8 @@ enum class CopyableFields {
 data class Config(
     val theme: String? = null,
     val defaultCopyField: CopyableFields = CopyableFields.PASSWORD,
-    val autoLockMinutes: Int = 5
+    val autoLockMinutes: Int = 5,
+    val masterPasswordHint: String? = null
 )
 
 @Serializable

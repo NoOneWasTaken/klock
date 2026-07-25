@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "noonewastaken.klock"
-version = "0.8.0"
+version = "0.9.0"
 
 repositories {
     mavenCentral()
@@ -40,16 +40,21 @@ tasks.shadowJar {
 
 dependencies {
     implementation(platform("dev.tamboui:tamboui-bom:0.5.0-SNAPSHOT"))
+    implementation("dev.tamboui:tamboui-tui:0.5.0-SNAPSHOT")
     implementation("dev.tamboui:tamboui-css:0.5.0-SNAPSHOT")
     implementation("dev.tamboui:tamboui-widgets")
     implementation("dev.tamboui:tamboui-jline3-backend")
+
     implementation("com.github.ajalt.clikt:clikt:5.0.1")
+    implementation("com.github.ajalt.mordant:mordant:3.0.2")
+    implementation("com.github.ajalt.mordant:mordant-coroutines:3.0.2")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 
-    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.84")
+    implementation("com.jsoizo:kotlin-csv:2.0.0")
 }
 
 kotlin {

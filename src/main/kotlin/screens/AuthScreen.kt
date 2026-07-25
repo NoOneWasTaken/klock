@@ -10,16 +10,21 @@ import dev.tamboui.widgets.paragraph.Paragraph
 import kotlinx.coroutines.runBlocking
 
 import noonewastaken.klock.ScreenResult
-import noonewastaken.klock.VaultController
+import noonewastaken.klock.controllers.ConfigController
+import noonewastaken.klock.controllers.VaultController
+import noonewastaken.klock.keymap.Key
+import noonewastaken.klock.keymap.readKey
 
-class AuthScreen(private val controller: VaultController) {
+class AuthScreen(private val controller: VaultController, private val configController: ConfigController) {
     private val passwordState = TextInputState()
     private val maskedPasswordState = TextInputState()
+
+    private var hintRevealed = false
 
     private var errorMessage: String? = null
 
     fun render(frame: Frame, rect: Rect) {
-        val modalRect = centeredRect(rect, 60, 10)
+        val modalRect = centeredRect(rect, 60, 11)
 
         val outerBlock = Block.builder()
             .borders(Borders.ALL)
@@ -33,10 +38,12 @@ class AuthScreen(private val controller: VaultController) {
         val innerArea = outerBlock.inner(modalRect)
         val fieldLayout = Layout.vertical()
             .constraints(
-                Constraint.length(1),
-                Constraint.length(3), // password field
-                Constraint.length(1),
-                Constraint.length(2), // error/hint
+                Constraint.length(1), // space
+                Constraint.length(3), // input
+                Constraint.length(1), // space
+                Constraint.length(1), // hint
+                Constraint.length(1), // space
+                Constraint.length(1), // footer/error
             )
             .split(innerArea)
 
@@ -55,21 +62,41 @@ class AuthScreen(private val controller: VaultController) {
 
         input.renderWithCursor(fieldLayout[1], frame.buffer(), maskedPasswordState, frame)
 
-        val hint = errorMessage?.let {
-            Line.from(Span.raw(it).bold().red()).centered()
-        } ?: Line.from(Span.raw("Enter").bold().yellow(), Span.raw(" Unlock").dim()).centered()
+        val hint = configController.current().masterPasswordHint
+        if (hint != null) {
+            val hintText = if (hintRevealed) hint else "[HIDDEN]"
+            val hintLine = Line.from(
+                Span.raw("Hint: ").dim(),
+                Span.raw(hintText).italic()
+            ).centered()
+            frame.renderWidget(Paragraph.builder().text(Text.from(hintLine)).build(), fieldLayout[3])
+        }
 
-        val hintParagraph = Paragraph.builder().text(Text.from(hint)).build()
-        frame.renderWidget(hintParagraph, fieldLayout[3])
+        val footer = errorMessage?.let {
+            Line.from(Span.raw(it).bold().red())
+        } ?: run {
+            val spans = mutableListOf(Span.raw("Enter").bold().yellow(), Span.raw(" Unlock").dim())
+            if (hint != null) {
+                spans += listOf(Span.raw("  Ctrl+F").bold().yellow(), Span.raw(" Reveal hint").dim())
+            }
+            Line.from(*spans.toTypedArray())
+        }
+
+        frame.renderWidget(Paragraph.builder().text(Text.from(footer.centered())).build(), fieldLayout[5])
     }
 
     fun handleInput(c: Int, backend: Backend): Pair<Boolean, ScreenResult> {
-        if (c == 27) {
-            backend.read(150) // drain any escape sequence, nothing actionable here
-            return true to ScreenResult.None
+        when (readKey(c, backend)) {
+            is Key.Move, is Key.Ignored -> return false to ScreenResult.None
+            is Key.Escape -> return true to ScreenResult.None
+            is Key.Char -> {}
         }
 
         return when (c) {
+            6 -> {
+                hintRevealed = !hintRevealed; true to ScreenResult.None
+            }
+
             127, 8 -> {
                 passwordState.deleteBackward()
                 maskedPasswordState.deleteBackward()
@@ -110,5 +137,6 @@ class AuthScreen(private val controller: VaultController) {
         passwordState.clear()
         maskedPasswordState.clear()
         errorMessage = null
+        hintRevealed = false
     }
 }

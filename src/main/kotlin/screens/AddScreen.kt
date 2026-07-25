@@ -13,8 +13,11 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 import noonewastaken.klock.ScreenResult
-import noonewastaken.klock.VaultController
+import noonewastaken.klock.controllers.VaultController
 import noonewastaken.klock.io.generatePassword
+import noonewastaken.klock.keymap.Key
+import noonewastaken.klock.keymap.Movement
+import noonewastaken.klock.keymap.readKey
 import noonewastaken.klock.models.Entry
 
 class AddScreen(private val controller: VaultController) {
@@ -119,29 +122,28 @@ class AddScreen(private val controller: VaultController) {
             Field.REMARKS -> remarksState
         }
 
-        // For terminals that send CSI (27 91 keycode) or SS3 (27 79 keycode)
-        if (c == 27) {
-            val next = backend.read(150)
-            if (next == 91 || next == 79) {
-                return when (backend.read(150)) {
-                    65 -> {
-                        previousField(); true to ScreenResult.None
-                    } // Up Arrow
-                    66 -> {
-                        nextField(); true to ScreenResult.None
-                    } // Down Arrow
-                    67 -> {
-                        inputState.moveCursorRight(); true to ScreenResult.None
-                    } // Right Arrow
-                    68 -> {
-                        inputState.moveCursorLeft(); true to ScreenResult.None
-                    } // Left Arrow
+        when (val key = readKey(c, backend)) {
+            is Key.Ignored -> return false to ScreenResult.None
+            is Key.Escape -> return true to ScreenResult.GoToList
+            is Key.Move -> return when (key.movement) {
+                Movement.UP, Movement.PREV_FIELD -> {
+                    previousField(); true to ScreenResult.None
+                }
 
-                    else -> true to ScreenResult.None
+                Movement.DOWN, Movement.NEXT_FIELD -> {
+                    nextField(); true to ScreenResult.None
+                }
+
+                Movement.LEFT -> {
+                    inputState.moveCursorLeft(); true to ScreenResult.None
+                }
+
+                Movement.RIGHT -> {
+                    inputState.moveCursorRight(); true to ScreenResult.None
                 }
             }
 
-            return true to ScreenResult.GoToList
+            is Key.Char -> {}
         }
 
         // Regular key press

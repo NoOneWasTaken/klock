@@ -7,11 +7,13 @@ import kotlinx.serialization.json.Json
 
 import noonewastaken.klock.ANSI.*
 import noonewastaken.klock.models.*
+import noonewastaken.klock.keymap.Keymap
 
 /*
 ~/.klock
     |- vault.klock
     |- config.json
+    |- keybinds.properties
     |- /history
         |- history.klock
     |- /theme
@@ -25,6 +27,7 @@ val historyFolder = File(dotFolder, "history")
 val historyFile = File(historyFolder, "history.klock")
 val configFile = File(dotFolder, "config.json")
 val themesFolder = File(dotFolder, "themes")
+val keybindsFile = File(dotFolder, "keybinds.properties")
 
 val JSONOperator = Json { encodeDefaults = true }
 
@@ -78,6 +81,17 @@ fun init() {
         }
     } catch (e: Exception) {
         println(red("[ERROR] Failed to create config: ${e.message}")); return
+    }
+
+    // keybinds.properties
+    try {
+        if (keybindsFile.exists()) println("${green("[.klock/keybinds.properties]")} Keybinds file found...")
+        else {
+            println("${cyan("[.klock/keybinds.properties]")} Creating keybinds file...")
+            keybindsFile.writeText(Keymap.defaultFileContents())
+        }
+    } catch (e: Exception) {
+        println(red("[ERROR] Failed to create keybinds file: ${e.message}")); return
     }
 
     // themes
@@ -161,6 +175,29 @@ fun doctor() {
         allGood = false
     }
 
+    // keybinds.properties
+    if (keybindsFile.exists()) {
+        val keymap = try {
+            Keymap.load(keybindsFile)
+        } catch (e: Exception) {
+            println("${red("[✗]")} keybinds.properties could not be read: ${e.message}")
+            allGood = false
+            null
+        }
+
+        if (keymap != null) {
+            if (keymap.warnings.isEmpty()) {
+                println("${green("[✓]")} keybinds.properties found and valid")
+            } else {
+                println("${red("[✗]")} keybinds.properties has ${keymap.warnings.size} issue(s):")
+                keymap.warnings.forEach { println("      $it") }
+                allGood = false
+            }
+        }
+    } else {
+        println("${yellow("[!]")} keybinds.properties missing — run ${underline("klock init")} (defaults are in use)")
+    }
+
     // themes folder
     if (themesFolder.exists() && themesFolder.isDirectory) {
         val themes = themesFolder.listFiles { f -> f.extension == "tcss" }
@@ -186,9 +223,11 @@ fun verifyDotDirectory(): Boolean =
 // ################### Helpers ###################
 fun readHeader(): VaultHeader = JSONOperator.decodeFromString(vaultFile.readText())
 
-fun readConfig(): Config = JSONOperator.decodeFromString(configFile.readText())
+fun loadConfig(): Config = JSONOperator.decodeFromString(configFile.readText())
 
-private fun atomicWrite(target: File, content: String) {
+fun saveConfig(config: Config) = atomicWrite(configFile, JSONOperator.encodeToString(config))
+
+fun atomicWrite(target: File, content: String) {
     val tmp = File(target.parentFile, "${target.name}.tmp")
     tmp.writeText(content)
     Files.move(
@@ -213,6 +252,12 @@ fun addHistoryEntry(entry: HistoryEntry, key: ByteArray, salt: ByteArray) {
 fun addEntryToVault(entry: Entry, key: ByteArray) {
     val vault = loadEncryptedVaultWithKey(key)
     val updated = vault.copy(entries = vault.entries + entry)
+    saveEncryptedVaultWithKey(updated, key)
+}
+
+fun addEntriesToVault(newEntries: List<Entry>, key: ByteArray) {
+    val vault = loadEncryptedVaultWithKey(key)
+    val updated = vault.copy(entries = vault.entries + newEntries)
     saveEncryptedVaultWithKey(updated, key)
 }
 

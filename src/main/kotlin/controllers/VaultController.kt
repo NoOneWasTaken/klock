@@ -1,4 +1,4 @@
-package noonewastaken.klock
+package noonewastaken.klock.controllers
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,6 +88,17 @@ class VaultController {
         }
     }
 
+    fun addEntries(newEntries: List<Entry>): Boolean {
+        val key = sessionKey ?: error("Vault is locked")
+        return try {
+            addEntriesToVault(newEntries, key)
+            entries.addAll(newEntries)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     fun verifyStartupDotDirectory(): Boolean = verifyDotDirectory()
 
     fun getEntryById(id: String): Entry? = entries.find { it.id == id }
@@ -126,10 +137,10 @@ class VaultController {
             false
         }
     }
-    
+
     fun defaultCopyField(): CopyableFields =
         try {
-            readConfig().defaultCopyField
+            loadConfig().defaultCopyField
         } catch (e: Exception) {
             CopyableFields.PASSWORD
         }

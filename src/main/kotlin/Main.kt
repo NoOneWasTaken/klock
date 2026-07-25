@@ -2,23 +2,26 @@ package noonewastaken.klock
 
 import com.github.ajalt.clikt.core.*
 
+import noonewastaken.klock.io.*
 import noonewastaken.klock.io.init
 import noonewastaken.klock.io.doctor
+import noonewastaken.klock.commands.*
 import noonewastaken.klock.models.Entry
+import noonewastaken.klock.controllers.*
+import noonewastaken.klock.keymap.Keymap
 
 import noonewastaken.klock.ANSI.*
 import noonewastaken.klock.screens.*
 
 import dev.tamboui.terminal.*
 import dev.tamboui.layout.*
-import noonewastaken.klock.io.readConfig
-import noonewastaken.klock.io.vaultFile
 
-enum class Screen { SETUP_MASTER_PASSWORD, AUTH, LIST, ADD, EDIT }
+enum class Screen { SETUP_MASTER_PASSWORD, SETUP_HINT, AUTH, LIST, ADD, EDIT }
 
 sealed class ScreenResult {
     object SetupSuccess : ScreenResult()
     object UnlockSuccess : ScreenResult()
+    object HintSaved : ScreenResult()
     object None : ScreenResult()
     object GoToList : ScreenResult()
     object GoToAdd : ScreenResult()
@@ -29,17 +32,27 @@ sealed class ScreenResult {
 }
 
 class PasswordKeysApp(private val controller: VaultController) {
+    private val configController = ConfigController()
+    private val keymap = Keymap.load(keybindsFile).also { km ->
+        if (km.warnings.isNotEmpty()) {
+            println("${brightRed("[!]")} keybinds.properties has issues:")
+            km.warnings.forEach { println("    $it") }
+            println()
+        }
+    }
+
     private var running = true
     private var lastActivityAt = System.currentTimeMillis()
 
     private var lastCtrlC = 0L
     private var currentScreen = determineStartScreen()
 
-    private val listScreen = ListScreen(controller)
+    private val listScreen = ListScreen(controller, keymap)
     private val addScreen = AddScreen(controller)
     private val editScreen = EditScreen(controller)
-    private val authScreen = AuthScreen(controller)
+    private val authScreen = AuthScreen(controller, configController)
     private val setupScreen = SetupScreen(controller)
+    private val setupHintScreen = SetupHintScreen(configController)
 
     private fun determineStartScreen(): Screen {
         return if (!vaultFile.exists()) Screen.SETUP_MASTER_PASSWORD
@@ -73,9 +86,12 @@ class PasswordKeysApp(private val controller: VaultController) {
     }
 
     private fun checkAutoLock() {
-        if (currentScreen == Screen.AUTH || currentScreen == Screen.SETUP_MASTER_PASSWORD) return
+        if (currentScreen == Screen.AUTH ||
+            currentScreen == Screen.SETUP_MASTER_PASSWORD ||
+            currentScreen == Screen.SETUP_HINT
+        ) return
 
-        val config = readConfig()
+        val config = loadConfig()
 
         val timeoutMs = config.autoLockMinutes * 60_000L
         if (System.currentTimeMillis() - lastActivityAt >= timeoutMs) {
@@ -102,10 +118,12 @@ class PasswordKeysApp(private val controller: VaultController) {
             Screen.EDIT -> editScreen.handleInput(c, backend)
             Screen.AUTH -> authScreen.handleInput(c, backend)
             Screen.SETUP_MASTER_PASSWORD -> setupScreen.handleInput(c, backend)
+            Screen.SETUP_HINT -> setupHintScreen.handleInput(c, backend)
         }
 
         when (result) {
-            is ScreenResult.SetupSuccess -> currentScreen = Screen.LIST
+            is ScreenResult.SetupSuccess -> currentScreen = Screen.SETUP_HINT
+            is ScreenResult.HintSaved -> currentScreen = Screen.LIST
             is ScreenResult.UnlockSuccess -> currentScreen = Screen.LIST
 
             is ScreenResult.GoToList -> {
@@ -180,8 +198,9 @@ class PasswordKeysApp(private val controller: VaultController) {
                 renderFooter(frame, layout[2], EditScreenFooter)
             }
 
-            Screen.SETUP_MASTER_PASSWORD -> setupScreen.render(frame, layout[1])
             Screen.AUTH -> authScreen.render(frame, layout[1])
+            Screen.SETUP_MASTER_PASSWORD -> setupScreen.render(frame, layout[1])
+            Screen.SETUP_HINT -> setupHintScreen.render(frame, layout[1])
         }
     }
 }
@@ -201,6 +220,7 @@ class Klock : CliktCommand() {
                 println()
                 return
             }
+
             PasswordKeysApp(controller).run()
         }
 
@@ -220,5 +240,5 @@ class Doctor : CliktCommand(name = "doctor") {
 }
 
 fun main(args: Array<String>) = Klock()
-    .subcommands(Init(), Doctor())
+    .subcommands(Init(), Doctor(), Import(), Get())
     .main(args)

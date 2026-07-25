@@ -10,7 +10,10 @@ import dev.tamboui.widgets.paragraph.Paragraph
 import kotlinx.coroutines.runBlocking
 
 import noonewastaken.klock.ScreenResult
-import noonewastaken.klock.VaultController
+import noonewastaken.klock.controllers.VaultController
+import noonewastaken.klock.keymap.Key
+import noonewastaken.klock.keymap.Movement
+import noonewastaken.klock.keymap.readKey
 
 class SetupScreen(private val controller: VaultController) {
     enum class Field { PASSWORD, CONFIRM }
@@ -80,25 +83,20 @@ class SetupScreen(private val controller: VaultController) {
     }
 
     fun handleInput(c: Int, backend: Backend): Pair<Boolean, ScreenResult> {
-        if (c == 27) {
-            val next = backend.read(150)
-            if (next == 91 || next == 79) {
-                return when (backend.read(150)) {
-                    65, 66 -> {
-                        toggleField(); true to ScreenResult.None
-                    }
-
-                    else -> true to ScreenResult.None
+        when (val key = readKey(c, backend)) {
+            is Key.Ignored -> return false to ScreenResult.None
+            is Key.Escape -> return true to ScreenResult.None
+            is Key.Move -> return when (key.movement) {
+                Movement.LEFT, Movement.RIGHT -> false to ScreenResult.None
+                else -> {
+                    toggleField(); true to ScreenResult.None
                 }
             }
-            return true to ScreenResult.None // ESC does nothing here
+
+            is Key.Char -> {}
         }
 
         return when (c) {
-            9 -> {
-                toggleField(); true to ScreenResult.None
-            } // Tab
-
             127, 8 -> {
                 if (focusedField == Field.PASSWORD) {
                     passwordState.deleteBackward()
