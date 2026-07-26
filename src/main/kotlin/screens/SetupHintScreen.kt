@@ -20,13 +20,16 @@ import noonewastaken.klock.keymap.readKey
 import noonewastaken.klock.ScreenResult
 
 class SetupHintScreen(private val configController: ConfigController) {
+    companion object {
+        const val HEIGHT = 9
+    }
 
     private val hintState = TextInputState()
 
     private var errorMessage: String? = null
 
     fun render(frame: Frame, rect: Rect) {
-        val modalRect = centeredRect(rect, 60, 9)
+        val modalRect = centeredRect(rect, 60, HEIGHT)
 
         val outerBlock = Block.builder()
             .borders(Borders.ALL)

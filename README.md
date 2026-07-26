@@ -23,7 +23,6 @@ browser and no cloud account, and you never need to reach for the mouse.
 
 > [!WARNING]
 > **klock is early-stage software and has not been independently audited.**
-> The only way to install it right now is to [build from source](#build-from-source).
 > Try it and file issues, but keep a backup, and don't trust it with secrets you
 > can't afford to lose yet.
 
@@ -35,7 +34,8 @@ browser and no cloud account, and you never need to reach for the mouse.
   derived from your master password via Argon2id. Saves are atomic, so a crash
   mid-write can't corrupt the vault.
 - **Terminal UI** built on [tamboui](https://tamboui.dev). It runs in any
-  ANSI-capable terminal.
+  ANSI-capable terminal down to 40x14. The banner, the footer hints, and the
+  add/edit form shrink to fit a small window instead of being cut off.
 - **Full CRUD.** Add, edit, and delete entries (title, URL, username, password,
   remarks, timestamps).
 - **Fuzzy search.** Press `/` and type to filter by title or username.
@@ -47,10 +47,16 @@ browser and no cloud account, and you never need to reach for the mouse.
   Brave, Firefox, Safari, or Bitwarden with `klock import`.
 - **Master password hint.** Set an optional reminder during setup that shows on
   the unlock screen.
-- **Rebindable action keys.** Change the add/edit/delete/copy/search keys in
-  `~/.klock/keybinds.properties`, and the on-screen hints follow. Arrows and Tab
-  are fixed, so a broken keybinds file can never leave you unable to move around
-  the list.
+- **Rebindable action keys.** Change the add, edit, delete, copy, search,
+  settings, and help keys from the settings screen or by editing
+  `~/.klock/keybinds.properties`. The on-screen hints follow whatever you set.
+  Arrows and Tab are fixed, so a broken keybinds file can never leave you unable
+  to move around the list.
+- **Settings screen.** Press `s` to change the auto-lock timeout and rebind keys
+  without leaving the app or restarting it.
+- **Key reference.** Press `?` for the full key list, read from your own
+  bindings. Useful on a narrow window, where the footer has less room to spell
+  them out.
 - **Password generator.** Press `Ctrl+G` while adding or editing.
 - **Idle auto-lock.** The vault re-locks after a configurable period of
   inactivity.
@@ -58,22 +64,45 @@ browser and no cloud account, and you never need to reach for the mouse.
   an encrypted history log.
 - **Diagnostics.** `klock doctor` checks that your setup is intact.
 
-## Quick start
+## Install
 
-For now, building from source is the only way to get klock (see
-[requirements](#build-from-source)). Install scripts and prebuilt binaries for
-each platform arrive with the v1 release.
+### macOS and Linux
 
 ```bash
-git clone https://github.com/<owner>/klock.git
-cd klock
-./gradlew run
+curl -fsSL https://raw.githubusercontent.com/NoOneWasTaken/klock/main/installScripts/install.sh | bash
 ```
+
+The script downloads the release binary for your machine, installs it to
+`/usr/local/bin/klock`, and runs `klock init` to create `~/.klock`. Set
+`KLOCK_BIN_DIR` to install somewhere else. If klock was already installed and the
+new binary doesn't run, the script puts the old one back before it exits.
+
+Binaries are built for x86_64 Linux, Intel macOS, and Apple Silicon macOS. On
+anything else, [build from source](#build-from-source).
+
+### Windows
+
+Run this in PowerShell as Administrator:
+
+```powershell
+irm https://raw.githubusercontent.com/NoOneWasTaken/klock/main/installScripts/install.ps1 | iex
+```
+
+It installs to `C:\Program Files\klock`, adds that directory to the machine PATH,
+and runs `klock init`. Open a new terminal afterwards, since a PATH change doesn't
+reach sessions that are already open.
+
+### Manual download
+
+Each release has a binary per platform on the
+[releases page](https://github.com/NoOneWasTaken/klock/releases). Download the one
+for your machine, rename it to `klock` (`klock.exe` on Windows), put it on your
+PATH, and run `klock init` once before you start.
+
+## First run
 
 On first launch you'll be asked to create a master password, then offered an
 optional hint for it. Press `Esc` to skip the hint. After that you're in.
-
-> On Windows, use `gradlew.bat` in place of `./gradlew`.
 
 ## Usage
 
@@ -89,9 +118,12 @@ Running `klock` with no arguments opens the interactive list screen.
 | `d`         | Delete the selected entry       |
 | `c`         | Copy the selected entry's field |
 | `/`         | Fuzzy search (`Esc` clears it)  |
+| `s`         | Open settings                   |
+| `?`         | Show the key list               |
 | `Ctrl+C` ×2 | Quit (press twice within 1s)    |
 
-The five action keys are defaults and can be changed. See [Keybinds](#keybinds).
+The seven action keys are defaults and can be changed. See
+[Keybinds](#keybinds).
 
 **Add / edit screen**
 
@@ -102,6 +134,19 @@ The five action keys are defaults and can be changed. See [Keybinds](#keybinds).
 | `Enter`   | Save                       |
 | `Esc`     | Discard and go back        |
 
+**Terminal size**
+
+klock needs a window of at least 40x14 and shows a resize prompt below that.
+Between there and a full-size terminal the layout gives up decoration before it
+gives up anything you need. The ASCII banner drops to a single line when those
+rows are wanted elsewhere. The footer hints shorten in stages as the window
+narrows, down to `? Help  ctrl+c Quit` at the smallest. The add/edit form
+switches from boxed fields to one row per field, so all five stay on screen
+rather than some of them scrolling out of view. Press `?` if the footer has gone
+too short to tell you what you need. The overlay is drawn over the whole window
+rather than the area between the banner and the footer, so the full key list fits
+even at 40x14.
+
 **CLI**
 
 | Command                      | Description                                          |
@@ -111,6 +156,7 @@ The five action keys are defaults and can be changed. See [Keybinds](#keybinds).
 | `klock doctor`               | Validate the vault, history, config, and keybinds    |
 | `klock get <query>`          | Copy a matching entry's password to the clipboard    |
 | `klock import <source> <file>` | Import passwords from a browser or manager CSV export |
+| `klock --version`            | Print the version and exit                           |
 
 `klock get` and `klock import` prompt for your master password, with the input
 hidden. There is deliberately no flag for passing it in: an option would land in
@@ -152,21 +198,29 @@ rather than somewhere to keep the password itself.
 
 ## Keybinds
 
-The five action keys on the list screen are rebindable. `klock init` writes
-`~/.klock/keybinds.properties` with the defaults spelled out:
+The seven action keys on the list screen are rebindable, either from the Keybinds
+section of the settings screen or by editing the file yourself. `klock init`
+writes `~/.klock/keybinds.properties` with the defaults spelled out:
 
 ```properties
-# Format: action=char:<decimal code point>. Anything after a '#' is a comment.
+# Format: action=char:<decimal code point>, or action=none to leave it unbound.
+# Anything after a '#' is a comment.
 search=char:47          # /
 addEntry=char:97        # a
 editEntry=char:101      # e
+openSettings=char:115   # s
 copyPassword=char:99    # c
 deleteEntry=char:100    # d
+help=char:63            # ?
 ```
 
 Delete a line to put that action back on its default, so an empty or missing file
-leaves everything as it is. The footer along the bottom of the list screen reads
-from the same bindings, so the hints show whatever you configured.
+leaves everything as it is. Write `none` instead of a code to leave an action
+with no key at all. The footer along the bottom of the list screen reads from the
+same bindings, so the hints show whatever you configured.
+
+Rebinding from the settings screen rewrites the whole file, which means your own
+comments in it are lost. Edit the file directly if you want to keep them.
 
 Unknown action names, malformed bindings, and codes outside printable ASCII
 (32-126) are reported and skipped, leaving that action on its default. The range
@@ -175,7 +229,17 @@ line that loads fine and then never fires, because Tab is decoded as movement
 long before the keymap is consulted.
 
 If two actions end up on the same key, the one named later in the file keeps it,
-and the other is left with no key at all and shows a `-` in the footer.
+and the other is left with no key at all and shows a `-` in the footer. Rebinding
+from the settings screen does the same thing up front: it takes the key off
+whichever action was holding it, tells you which one that was, and records it as
+`none`.
+
+Two actions are exempt from that when the rebind comes from the settings screen:
+settings itself and help. Unbinding either one from inside the app leaves you no
+way back to the screen that would undo it. So rather than being dropped, they take
+over the key the action you just moved has given up. If that action had no key to
+give, the rebind is refused and nothing is written. Setting either to `none` by
+hand still works, since at that point you already have the file open.
 
 Run `klock doctor` after editing the file. It lists everything klock rejected and
 fails if there's anything to report. klock also prints the same list on startup,
@@ -205,7 +269,7 @@ screens that use them.
 |----------------------|--------------------------------------------------------------------------------------------------------------------|
 | `theme`              | Theme name. See the [theming guide](src/main/resources/themes/template/THEMING.md). Rendering is not wired up yet. |
 | `defaultCopyField`   | Which field `c` copies (`password` or `username`)                                                                  |
-| `autoLockMinutes`    | Idle minutes before the vault auto-locks                                                                           |
+| `autoLockMinutes`    | Idle minutes before the vault auto-locks. The settings screen cycles 1, 3, 5, 10, 15, 30, plus your value if it differs. |
 | `masterPasswordHint` | Optional reminder shown on the unlock screen. Stored in the clear, so don't put the password here.                |
 
 Everything lives under `~/.klock/`:
@@ -299,17 +363,23 @@ The first build fetches tamboui from Sonatype snapshots, so you'll need an
 internet connection once.
 
 ```bash
+git clone https://github.com/NoOneWasTaken/klock.git
+cd klock
+
 # Run directly on the JVM
 ./gradlew run
 
 # Build a self-contained fat JAR
 ./gradlew shadowJar
-java --enable-native-access=ALL-UNNAMED -jar build/libs/klock-0.9.0-all.jar
+java --enable-native-access=ALL-UNNAMED -jar build/libs/klock-1.0.0-all.jar
 
 # Build a native binary (requires a GraalVM JDK on your PATH)
 ./gradlew nativeCompile
 ./build/native/nativeCompile/klock
 ```
+
+On Windows, use `gradlew.bat` in place of `./gradlew`. A build you run yourself
+doesn't go through the installer, so run `klock init` once before first use.
 
 ## Roadmap
 
@@ -318,7 +388,9 @@ likely to land.
 
 ### Up next
 
-- **In-app settings.** Edit config from the UI instead of by hand.
+- **The rest of the settings screen.** Auto-lock and keybinds can be set from the
+  UI now. `defaultCopyField` and the theme are still file-only, and the Security
+  section is a placeholder for changing the master password.
 - **1Password import.** Extend `klock import` to read 1Password's CSV export; the
   other browsers and Bitwarden already work.
 

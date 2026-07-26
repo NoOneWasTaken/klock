@@ -1,0 +1,71 @@
+name: Build Native Binaries
+
+on:
+  release:
+    types: [ created ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            binary_name: klock
+            asset_name: klock-linux-x64
+          - os: macos-15-intel
+            binary_name: klock
+            asset_name: klock-macos-x64
+          - os: macos-latest
+            binary_name: klock
+            asset_name: klock-macos-arm64
+          - os: windows-latest
+            binary_name: klock.exe
+            asset_name: klock-windows-x64.exe
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup GraalVM
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm'
+          native-image-job-reports: 'true'
+          cache: 'gradle'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build native binary (Unix)
+        if: runner.os != 'Windows'
+        timeout-minutes: 30
+        run: |
+          chmod +x gradlew
+          ./gradlew nativeCompile
+
+      - name: Build native binary (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 30
+        run: ./gradlew nativeCompile
+
+      - name: Rename binary
+        shell: bash
+        run: mv build/native/nativeCompile/${{ matrix.binary_name }} build/native/nativeCompile/${{ matrix.asset_name }}
+
+      - name: Smoke test binary
+        shell: bash
+        run: |
+          chmod +x build/native/nativeCompile/${{ matrix.asset_name }}
+          build/native/nativeCompile/${{ matrix.asset_name }} doctor
+
+      - name: Upload binary to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/native/nativeCompile/${{ matrix.asset_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

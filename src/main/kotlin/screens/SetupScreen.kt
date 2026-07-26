@@ -16,6 +16,10 @@ import noonewastaken.klock.keymap.Movement
 import noonewastaken.klock.keymap.readKey
 
 class SetupScreen(private val controller: VaultController) {
+    companion object {
+        const val HEIGHT = 12
+    }
+
     enum class Field { PASSWORD, CONFIRM }
 
     private var focusedField = Field.PASSWORD
@@ -27,7 +31,7 @@ class SetupScreen(private val controller: VaultController) {
     private var errorMessage: String? = null
 
     fun render(frame: Frame, rect: Rect) {
-        val modalRect = centeredRect(rect, 60, 12)
+        val modalRect = centeredRect(rect, 60, HEIGHT)
 
         val outerBlock = Block.builder()
             .borders(Borders.ALL)

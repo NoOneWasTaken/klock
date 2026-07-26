@@ -50,7 +50,9 @@ class AddScreen(private val controller: VaultController) {
     }
 
     fun render(frame: Frame, rect: Rect) {
-        val modalRect = centeredRect(rect, 60, 19)
+        val compact = rect.size().height() < FormLayout.FULL_HEIGHT
+        val height = if (compact) FormLayout.COMPACT_HEIGHT else FormLayout.FULL_HEIGHT
+        val modalRect = centeredRect(rect, FormLayout.WIDTH, height)
 
         val outerBlock = Block.builder()
             .borders(Borders.ALL)
@@ -62,23 +64,24 @@ class AddScreen(private val controller: VaultController) {
         frame.renderWidget(outerBlock, modalRect)
 
         val innerBlockArea = outerBlock.inner(modalRect)
+        val rowHeight = if (compact) 1 else 3
         val fieldLayout = Layout.vertical()
             .constraints(
-                Constraint.length(1), // buffer   0
-                Constraint.length(3), // title    1
-                Constraint.length(3), // url      2
-                Constraint.length(3), // username 3
-                Constraint.length(3), // password 4
-                Constraint.length(3), // remarks  5
-                Constraint.length(1), // buffer   6
+                Constraint.length(1),         // buffer   0
+                Constraint.length(rowHeight), // title    1
+                Constraint.length(rowHeight), // url      2
+                Constraint.length(rowHeight), // username 3
+                Constraint.length(rowHeight), // password 4
+                Constraint.length(rowHeight), // remarks  5
+                Constraint.fill(),            // error    6
             )
             .split(innerBlockArea)
 
-        renderTextInput(frame, fieldLayout[1], "Title", titleState, Field.TITLE)
-        renderTextInput(frame, fieldLayout[2], "URL", urlState, Field.URL)
-        renderTextInput(frame, fieldLayout[3], "Username", usernameState, Field.USERNAME)
-        renderTextInput(frame, fieldLayout[4], "Password", passwordState, Field.PASSWORD)
-        renderTextInput(frame, fieldLayout[5], "Remarks", remarksState, Field.REMARKS)
+        renderField(frame, fieldLayout[1], "Title", titleState, Field.TITLE, compact)
+        renderField(frame, fieldLayout[2], "URL", urlState, Field.URL, compact)
+        renderField(frame, fieldLayout[3], "Username", usernameState, Field.USERNAME, compact)
+        renderField(frame, fieldLayout[4], "Password", passwordState, Field.PASSWORD, compact)
+        renderField(frame, fieldLayout[5], "Remarks", remarksState, Field.REMARKS, compact)
 
         errorMessage?.let {
             val line = Line.from(Span.raw(it).bold().red()).centered()
@@ -86,32 +89,14 @@ class AddScreen(private val controller: VaultController) {
         }
     }
 
-    private fun renderTextInput(frame: Frame, rect: Rect, label: String, state: TextInputState, field: Field) {
-        val focused = focusedField == field
-        val hasError = field in validationErrors
-
-        val borderColor = when {
-            hasError -> Color.RED
-            focused -> Color.YELLOW
-            else -> Color.DARK_GRAY
-        }
-
-        val input = TextInput.builder()
-            .block(
-                Block.builder()
-                    .borders(Borders.ALL)
-                    .borderType(BorderType.ROUNDED)
-                    .borderStyle(Style.EMPTY.fg(borderColor))
-                    .title(if (hasError) "$label (required)" else label)
-                    .build()
-            )
-            .style(Style.EMPTY.fg(Color.WHITE))
-            .cursorStyle(Style.EMPTY.rapidBlink())
-            .build()
-
-        if (focused) input.renderWithCursor(rect, frame.buffer(), state, frame)
-        else frame.renderStatefulWidget(input, rect, state)
-    }
+    private fun renderField(
+        frame: Frame,
+        rect: Rect,
+        label: String,
+        state: TextInputState,
+        field: Field,
+        compact: Boolean
+    ) = renderFormField(frame, rect, label, state, focusedField == field, field in validationErrors, compact)
 
     fun handleInput(c: Int, backend: Backend): Pair<Boolean, ScreenResult> {
         val inputState = when (focusedField) {

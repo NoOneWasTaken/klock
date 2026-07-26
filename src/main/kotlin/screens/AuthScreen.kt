@@ -16,6 +16,10 @@ import noonewastaken.klock.keymap.Key
 import noonewastaken.klock.keymap.readKey
 
 class AuthScreen(private val controller: VaultController, private val configController: ConfigController) {
+    companion object {
+        const val HEIGHT = 11
+    }
+
     private val passwordState = TextInputState()
     private val maskedPasswordState = TextInputState()
 
@@ -24,7 +28,7 @@ class AuthScreen(private val controller: VaultController, private val configCont
     private var errorMessage: String? = null
 
     fun render(frame: Frame, rect: Rect) {
-        val modalRect = centeredRect(rect, 60, 11)
+        val modalRect = centeredRect(rect, 60, HEIGHT)
 
         val outerBlock = Block.builder()
             .borders(Borders.ALL)

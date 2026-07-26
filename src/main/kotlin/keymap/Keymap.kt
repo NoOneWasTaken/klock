@@ -16,26 +16,41 @@ class Keymap private constructor(
 
     fun keyFor(action: String): KeyBinding? = bindings[action]
 
-    fun conflictFor(action: String, code: Int): String? =
-        bindings.entries.find { it.value.code == code && it.key != action }?.key
-
-    fun rebindChar(action: String, code: Int) {
-        bindings[action] = KeyBinding(code)
+    fun unbind(action: String) {
+        bindings.remove(action)
     }
 
-    fun save(file: File) {
+    fun rebindChar(action: String, code: Int): String? {
+        val displaced = bindings.entries.find { it.value.code == code && it.key != action }?.key
+        displaced?.let { bindings.remove(it) }
+        bindings[action] = KeyBinding(code)
+        return displaced
+    }
+
+    fun save(file: File): Boolean = try {
         file.parentFile?.mkdirs()
-        val body = bindings.entries.joinToString("\n") { (action, binding) ->
-            "$action=char:${binding.code}"
+        atomicWrite(file, serialize())
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun serialize(): String {
+        val body = KNOWN_ACTIONS.joinToString("\n") { action ->
+            val binding = bindings[action]
+            if (binding == null) "$action=none".padEnd(24) + "# unbound"
+            else "$action=char:${binding.code}".padEnd(24) + "# ${binding.code.toChar()}"
         }
-        atomicWrite(file, body)
+
+        return "$FILE_HEADER\n\n$body\n"
     }
 
     companion object {
         // Anything outside this never reaches resolveChar: readKey eats Tab/Esc, Main eats Ctrl+C.
         val BINDABLE_CODES = 32..126
 
-        val KNOWN_ACTIONS = setOf("search", "addEntry", "editEntry", "copyPassword", "deleteEntry")
+        val KNOWN_ACTIONS =
+            setOf("search", "addEntry", "editEntry", "openSettings", "copyPassword", "deleteEntry", "help")
         val MOVEMENT_ACTIONS = setOf("moveUp", "moveDown", "moveLeft", "moveRight", "nextField", "prevField")
 
         fun default(): Keymap = Keymap(
@@ -43,34 +58,30 @@ class Keymap private constructor(
                 "search" to KeyBinding('/'.code),
                 "addEntry" to KeyBinding('a'.code),
                 "editEntry" to KeyBinding('e'.code),
+                "openSettings" to KeyBinding('s'.code),
                 "copyPassword" to KeyBinding('c'.code),
                 "deleteEntry" to KeyBinding('d'.code),
+                "help" to KeyBinding('?'.code),
             )
         )
 
-        fun defaultFileContents(): String {
-            val header = """
-                # klock keybinds
-                #
-                # Format: action=char:<decimal code point>. Anything after a '#' is a comment.
-                # Delete a line to put that action back on its default.
-                #
-                # Movement is fixed and cannot be rebound: arrows, Tab, and Shift+Tab.
-                # Neither can Enter, Esc, Ctrl+C, Ctrl+G, or Ctrl+F.
-            """.trimIndent()
+        private val FILE_HEADER = """
+            # klock keybinds
+            #
+            # Format: action=char:<decimal code point>, or action=none to leave it unbound.
+            # Anything after a '#' is a comment.
+            # Delete a line to put that action back on its default.
+            #
+            # Movement is fixed and cannot be rebound: arrows, Tab, and Shift+Tab.
+            # Neither can Enter, Esc, Ctrl+C, Ctrl+G, or Ctrl+F.
+        """.trimIndent()
 
-            val body = default().bindings.entries.joinToString("\n") { (action, binding) ->
-                "$action=char:${binding.code}".padEnd(24) + "# ${binding.code.toChar()}"
-            }
-
-            return "$header\n\n$body\n"
-        }
+        fun defaultFileContents(): String = default().serialize()
 
         fun load(file: File): Keymap {
             val map = default()
             if (!file.exists()) return map
 
-            // Bindings named in the file, in the order they were named -- decides who wins a conflict
             val specified = mutableListOf<String>()
 
             file.readLines().forEachIndexed { index, rawLine ->
@@ -94,6 +105,12 @@ class Keymap private constructor(
 
                 if (action !in KNOWN_ACTIONS) {
                     map.warnings.add("keybinds.properties line $lineNum: unknown action \"$action\", skipped")
+                    return@forEachIndexed
+                }
+
+                if (spec == "none") {
+                    map.bindings.remove(action)
+                    specified.remove(action)
                     return@forEachIndexed
                 }
 

@@ -11,15 +11,18 @@ import dev.tamboui.widgets.paragraph.Paragraph
 
 import noonewastaken.klock.ScreenResult
 import noonewastaken.klock.controllers.VaultController
+import noonewastaken.klock.io.copyToClipboard
 import noonewastaken.klock.io.fuzzyMatch
 import noonewastaken.klock.keymap.*
 import noonewastaken.klock.models.*
 
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
-
 class ListScreen(private val controller: VaultController, private val keymap: Keymap) {
+    companion object {
+        const val PREFERRED_HEIGHT = 8
+    }
+
     private val listState = ListState().apply { selectFirst() }
+    private var helpVisible = false
 
     private var searchActive = false
     private val searchState = TextInputState()
@@ -43,6 +46,7 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
 
 
         renderBody(frame, layout[1])
+        if (helpVisible) renderHelpOverlay(frame, frame.area(), keymap)
 
         when {
             searchActive -> renderSearch(frame, layout[2], searchState)
@@ -68,14 +72,29 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
             else -> renderFooter(
                 frame,
                 layout[2],
-                if (searchState.text().isNotEmpty()) listScreenFooterActiveSearch(keymap)
-                else listScreenFooter(keymap)
+                listScreenFooter(keymap, layout[2].size().width(), searchState.text().isNotEmpty())
             )
         }
     }
 
+    fun reset() {
+        helpVisible = false
+        deleteConfirmActive = false
+        pendingDeleteId = null
+        searchActive = false
+        searchState.clear()
+        listState.selectFirst()
+        passwordCopyTry = false
+    }
+
     fun handleInput(c: Int, backend: Backend): Pair<Boolean, ScreenResult> {
         val key = readKey(c, backend)
+        if (key is Key.Ignored) return false to ScreenResult.None
+
+        if (helpVisible) {
+            helpVisible = false
+            return true to ScreenResult.None
+        }
 
         if (deleteConfirmActive) {
             return when {
@@ -97,7 +116,6 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
         }
 
         if (key is Key.Move) return handleMovement(key.movement)
-        if (key is Key.Ignored) return false to ScreenResult.None
 
         if (searchActive) {
             if (key is Key.Escape) {
@@ -131,6 +149,12 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
                 else true to ScreenResult.None
             }
 
+            "openSettings" -> true to ScreenResult.GoToSettings
+
+            "help" -> {
+                helpVisible = true; true to ScreenResult.None
+            }
+
             "copyPassword" -> {
                 val id = filteredEntities().getOrNull(listState.selected() ?: -1)?.id
                 val field = controller.defaultCopyField()
@@ -143,7 +167,7 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
                     passwordCopyStatus = false
                 } else {
                     try {
-                        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(value), null)
+                        copyToClipboard(value)
                         passwordCopyStatus = true
                     } catch (_: Exception) {
                         copyErrorMessage = "Failed to copy $label to clipboard"
@@ -244,12 +268,13 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
             .build()
 
         val entries = filteredEntities()
+        val availableWidth = (rect.size().width() - 6).coerceAtLeast(10)
 
         val list = ListWidget.builder()
             .items(
                 entries.map {
-                    ListItem.from("${it.title} ${if (it.username?.isNotEmpty() ?: false) "- ${it.username}" else ""}")
-                        .toSizedWidget()
+                    val label = "${it.title} ${if (it.username?.isNotEmpty() ?: false) "- ${it.username}" else ""}"
+                    ListItem.from(truncateLabel(label, availableWidth)).toSizedWidget()
                 }
             )
             .highlightStyle(Style.EMPTY.reversed())
@@ -271,6 +296,12 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
             emptyStateParagraph,
             rect
         )
+    }
+
+    private fun truncateLabel(text: String, maxWidth: Int): String {
+        if (text.length <= maxWidth) return text
+        if (maxWidth <= 3) return text.take(maxWidth)
+        return text.take(maxWidth - 3) + "..."
     }
 
     fun renderSearch(frame: Frame, rect: Rect, searchState: TextInputState) {

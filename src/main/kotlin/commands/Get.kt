@@ -1,14 +1,12 @@
 package noonewastaken.klock.commands
 
 import noonewastaken.klock.ANSI.*
+import noonewastaken.klock.io.enableUnicodeOutput
 import noonewastaken.klock.io.fuzzyMatch
 import noonewastaken.klock.io.vaultFile
 import noonewastaken.klock.controllers.VaultController
 
-import java.awt.Toolkit
-import kotlin.system.exitProcess
 import kotlinx.coroutines.runBlocking
-import java.awt.datatransfer.StringSelection
 
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.parameters.arguments.argument
@@ -16,6 +14,7 @@ import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.mordant.input.interactiveSelectList
 import com.github.ajalt.mordant.rendering.Theme
 import com.github.ajalt.mordant.terminal.Terminal
+import noonewastaken.klock.io.copyToClipboard
 
 class Get : CliktCommand() {
     private val query by argument(help = "Search term to match against title, username, url, or remarks")
@@ -62,25 +61,32 @@ class Get : CliktCommand() {
                     return@runBlocking
                 }
 
-                matches.size == 1 -> copyToClipboard(matches[0].password)
+                matches.size == 1 -> {
+                    copyToClipboard(matches[0].password)
+                    println(green("Password copied to clipboard!"))
+                }
 
                 else -> {
                     val theme = Theme(Theme.Default) {
                         strings["select.cursor"] = ">"
-                        strings["select.up"] = "<"
-                        strings["select.down"] = ">"
                     }
 
                     val terminal = Terminal(theme = theme)
 
                     val display = matches.mapIndexed { index, entry ->
-                        "${index + 1}. ${entry.title ?: entry.url ?: "Untitled"} — ${entry.username}"
+                        "${index + 1}. ${entry.title ?: entry.url ?: "Untitled"} - ${entry.username}"
                     }
-
-                    val selected = terminal.interactiveSelectList(
-                        entries = display,
-                        title = "Found ${matches.size} matches"
-                    )
+                    
+                    val unicode = enableUnicodeOutput()
+                    val selected = terminal.interactiveSelectList {
+                        entries(display)
+                        title(
+                            if (unicode) "Found ${matches.size} matches"
+                            else "Found ${matches.size} matches (up/down to move, enter to select)"
+                        )
+                        cursorMarker(">")
+                        showInstructions(unicode)
+                    }
 
                     if (selected == null) {
                         println(red("Selection cancelled."))
@@ -94,17 +100,10 @@ class Get : CliktCommand() {
                     }
 
                     copyToClipboard(matches[index].password)
+                    println(green("Password copied to clipboard!"))
                 }
 
             }
         }
-    }
-
-    private fun copyToClipboard(password: String) {
-        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(password), null)
-        println(green("Password copied to clipboard"))
-
-        Thread.sleep(3 * 1000)
-        exitProcess(0)
     }
 }

@@ -1,6 +1,7 @@
 package noonewastaken.klock
 
 import com.github.ajalt.clikt.core.*
+import com.github.ajalt.clikt.parameters.options.versionOption
 
 import noonewastaken.klock.io.*
 import noonewastaken.klock.io.init
@@ -16,7 +17,7 @@ import noonewastaken.klock.screens.*
 import dev.tamboui.terminal.*
 import dev.tamboui.layout.*
 
-enum class Screen { SETUP_MASTER_PASSWORD, SETUP_HINT, AUTH, LIST, ADD, EDIT }
+enum class Screen { SETUP_MASTER_PASSWORD, SETUP_HINT, AUTH, LIST, ADD, EDIT, SETTINGS }
 
 sealed class ScreenResult {
     object SetupSuccess : ScreenResult()
@@ -25,6 +26,7 @@ sealed class ScreenResult {
     object None : ScreenResult()
     object GoToList : ScreenResult()
     object GoToAdd : ScreenResult()
+    object GoToSettings : ScreenResult()
     data class GoToEdit(val entryId: String) : ScreenResult()
     data class SaveEntry(val entry: Entry) : ScreenResult()
     data class EditEntry(val id: String, val entry: Entry) : ScreenResult()
@@ -32,6 +34,9 @@ sealed class ScreenResult {
 }
 
 class PasswordKeysApp(private val controller: VaultController) {
+    private val MIN_WIDTH = 40
+    private val MIN_HEIGHT = 14
+
     private val configController = ConfigController()
     private val keymap = Keymap.load(keybindsFile).also { km ->
         if (km.warnings.isNotEmpty()) {
@@ -53,6 +58,7 @@ class PasswordKeysApp(private val controller: VaultController) {
     private val authScreen = AuthScreen(controller, configController)
     private val setupScreen = SetupScreen(controller)
     private val setupHintScreen = SetupHintScreen(configController)
+    private val settingsScreen = SettingsScreen(configController, keymap)
 
     private fun determineStartScreen(): Screen {
         return if (!vaultFile.exists()) Screen.SETUP_MASTER_PASSWORD
@@ -119,12 +125,19 @@ class PasswordKeysApp(private val controller: VaultController) {
             Screen.AUTH -> authScreen.handleInput(c, backend)
             Screen.SETUP_MASTER_PASSWORD -> setupScreen.handleInput(c, backend)
             Screen.SETUP_HINT -> setupHintScreen.handleInput(c, backend)
+            Screen.SETTINGS -> settingsScreen.handleInput(c, backend)
         }
 
         when (result) {
             is ScreenResult.SetupSuccess -> currentScreen = Screen.SETUP_HINT
             is ScreenResult.HintSaved -> currentScreen = Screen.LIST
-            is ScreenResult.UnlockSuccess -> currentScreen = Screen.LIST
+            is ScreenResult.UnlockSuccess -> {
+                currentScreen = Screen.LIST
+                listScreen.reset()
+                addScreen.reset()
+                editScreen.reset()
+                settingsScreen.reset()
+            }
 
             is ScreenResult.GoToList -> {
                 currentScreen = Screen.LIST
@@ -141,6 +154,11 @@ class PasswordKeysApp(private val controller: VaultController) {
                 currentScreen = Screen.EDIT
                 editScreen.reset()
                 editScreen.loadEntry(result.entryId)
+            }
+
+            is ScreenResult.GoToSettings -> {
+                currentScreen = Screen.SETTINGS
+                settingsScreen.reset()
             }
 
             is ScreenResult.SaveEntry -> {
@@ -172,17 +190,39 @@ class PasswordKeysApp(private val controller: VaultController) {
         return redraw
     }
 
+    private fun hasFooter(screen: Screen): Boolean = when (screen) {
+        Screen.LIST, Screen.ADD, Screen.EDIT, Screen.SETTINGS -> true
+        Screen.AUTH, Screen.SETUP_MASTER_PASSWORD, Screen.SETUP_HINT -> false
+    }
+
+    private fun preferredContentRows(screen: Screen): Int = when (screen) {
+        Screen.LIST -> ListScreen.PREFERRED_HEIGHT
+        Screen.ADD, Screen.EDIT -> FormLayout.FULL_HEIGHT
+        Screen.AUTH -> AuthScreen.HEIGHT
+        Screen.SETUP_MASTER_PASSWORD -> SetupScreen.HEIGHT
+        Screen.SETUP_HINT -> SetupHintScreen.HEIGHT
+        Screen.SETTINGS -> SettingsScreen.PREFERRED_HEIGHT
+    }
+
     private fun ui(frame: Frame) {
         val area = frame.area()
 
-        val layout = Layout.vertical()
-            .constraints(
-                Constraint.length(6),
-                Constraint.fill(),
-                Constraint.length(3)
-            )
-            .split(area)
+        if (area.size().width() < MIN_WIDTH || area.size().height() < MIN_HEIGHT) {
+            renderTooSmall(frame, area, MIN_WIDTH, MIN_HEIGHT)
+            return
+        }
 
+        val footerRows = if (hasFooter(currentScreen)) FOOTER_ROWS else 0
+        val tallestScreen = Screen.entries.maxOf { preferredContentRows(it) }
+        val fitsFullHeader = area.size().height() >= HEADER_FULL_ROWS + tallestScreen + FOOTER_ROWS
+        val headerRows = if (fitsFullHeader) HEADER_FULL_ROWS else HEADER_COMPACT_ROWS
+
+        val constraints = mutableListOf(Constraint.length(headerRows), Constraint.fill())
+        if (footerRows > 0) constraints.add(Constraint.length(footerRows))
+
+        val layout = Layout.vertical()
+            .constraints(*constraints.toTypedArray())
+            .split(area)
 
         renderHeader(frame, layout[0])
 
@@ -190,17 +230,21 @@ class PasswordKeysApp(private val controller: VaultController) {
             Screen.LIST -> listScreen.render(frame, layout)
             Screen.ADD -> {
                 addScreen.render(frame, layout[1])
-                renderFooter(frame, layout[2], AddScreenFooter)
+                renderFooter(frame, layout[2], formScreenFooter(layout[2].size().width(), "Submit"))
             }
 
             Screen.EDIT -> {
                 editScreen.render(frame, layout[1])
-                renderFooter(frame, layout[2], EditScreenFooter)
+                renderFooter(frame, layout[2], formScreenFooter(layout[2].size().width(), "Submit"))
             }
 
             Screen.AUTH -> authScreen.render(frame, layout[1])
             Screen.SETUP_MASTER_PASSWORD -> setupScreen.render(frame, layout[1])
             Screen.SETUP_HINT -> setupHintScreen.render(frame, layout[1])
+            Screen.SETTINGS -> {
+                settingsScreen.render(frame, layout[1])
+                renderFooter(frame, layout[2], settingsScreenFooter(layout[2].size().width()))
+            }
         }
     }
 }
@@ -239,6 +283,11 @@ class Doctor : CliktCommand(name = "doctor") {
     }
 }
 
-fun main(args: Array<String>) = Klock()
-    .subcommands(Init(), Doctor(), Import(), Get())
-    .main(args)
+fun main(args: Array<String>) {
+    enableUnicodeOutput()
+
+    Klock()
+        .versionOption(KLOCK_VERSION)
+        .subcommands(Init(), Doctor(), Import(), Get())
+        .main(args)
+}
