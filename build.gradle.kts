@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "noonewastaken.klock"
-version = "1.0.0"
+version = "1.0.1"
 
 // The About screen shows the version, so generate it rather than keeping a second copy in source.
 val generateBuildInfo by tasks.registering {

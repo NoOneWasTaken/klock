@@ -40,7 +40,8 @@ browser and no cloud account, and you never need to reach for the mouse.
   remarks, timestamps).
 - **Fuzzy search.** Press `/` and type to filter by title or username.
 - **Copy to clipboard.** Press `c` to copy the entry's configured field, either
-  the password or the username.
+  the password or the username. On Linux this needs `wl-clipboard`, `xclip`, or
+  `xsel` installed. macOS and Windows use what's already on the system.
 - **Command-line lookup.** `klock get <query>` copies a matching password to the
   clipboard without opening the UI.
 - **Import from browsers and managers.** Bring in a CSV export from Chrome, Edge,
@@ -79,6 +80,12 @@ new binary doesn't run, the script puts the old one back before it exits.
 
 Binaries are built for x86_64 Linux, Intel macOS, and Apple Silicon macOS. On
 anything else, [build from source](#build-from-source).
+
+On Linux, copying a password needs a clipboard helper on your PATH, and most
+distributions don't ship one by default. Install `wl-clipboard` if you're on
+Wayland (GNOME, KDE, Sway, Hyprland), or `xclip` or `xsel` on X11. The rest of
+klock works without it, and a copy that fails tells you which programs it looked
+for. macOS and Windows need nothing extra.
 
 ### Windows
 
@@ -371,7 +378,7 @@ cd klock
 
 # Build a self-contained fat JAR
 ./gradlew shadowJar
-java --enable-native-access=ALL-UNNAMED -jar build/libs/klock-1.0.0-all.jar
+java --enable-native-access=ALL-UNNAMED -jar build/libs/klock-1.0.1-all.jar
 
 # Build a native binary (requires a GraalVM JDK on your PATH)
 ./gradlew nativeCompile

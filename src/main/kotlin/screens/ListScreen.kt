@@ -169,8 +169,8 @@ class ListScreen(private val controller: VaultController, private val keymap: Ke
                     try {
                         copyToClipboard(value)
                         passwordCopyStatus = true
-                    } catch (_: Exception) {
-                        copyErrorMessage = "Failed to copy $label to clipboard"
+                    } catch (e: Exception) {
+                        copyErrorMessage = e.message ?: "Failed to copy $label to clipboard"
                         passwordCopyStatus = false
                     }
                 }
